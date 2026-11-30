@@ -344,13 +344,13 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
           <button class="ib" data-act="snap">Snap to pauses</button>
           <button class="ib" data-act="shiftM">−0.1s</button>
           <button class="ib" data-act="shiftP">+0.1s</button>
-          <button class="ib" data-act="allOk">✓ All checked</button>
           <label class="ib">Import .srt<input type="file" accept=".srt,text/plain" id="srtIn" hidden></label>
           <button class="ib" data-act="srtOut">Save .srt</button>
           <label class="ib"><input type="checkbox" id="followT" checked style="margin:0"> Follow playback</label>
         </div>
-        <div class="hint">Play each line (▶), fix the words, then tap <b>✓</b>. Your progress counts the checked lines. Put *stars* around a word to highlight it. Bible verses: BSI for Kannada and Hindi, NIV for English.</div>
+        <div class="hint">Play the reel and fix any words. Wrong language on a line? Tap its language button to pick the right one, then <b>🔄</b> to redo just that line. Put *stars* around a word to highlight it. Bible verses: BSI for Kannada and Hindi, NIV for English.</div>
         <div id="caps"></div>
+        <button class="btn full" id="capsOkB" style="margin-top:12px">✓ Captions are correct</button>
       </div>
     </section>
 
@@ -383,7 +383,10 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
         <div class="row"><span class="lb">Look</span><div class="seg grow" data-seg="p.title.look"><button data-v="box">Red box</button><button data-v="plain">Outline text</button><button data-v="white">White card</button></div></div>
         <div class="row"><label>Size</label><input type="range" min="44" max="110" step="1" data-k="p.title.size"><output></output></div>
         <div class="row"><label>Keep on screen all through</label><input type="checkbox" data-k="p.title.always"></div>
-        <div class="hint">No idea for a title? Make the captions first, then Finish → "Suggest" gives ready-made hooks.</div>
+        <div class="hint">No idea for a title? Make the captions first, then tap <b>Suggest</b> just below.</div>
+      </div>
+      <div class="card"><h3>💡 Title ideas, description &amp; hashtags <span class="sp"></span><button class="ib" id="sugB">Suggest</button></h3>
+        <div id="sugOut" class="hint">After captions are done, Gemini suggests hook titles, a post description and hashtags.</div>
       </div>
       <div class="card"><h3>🏷 Speaker name on screen (optional)</h3>
         <div class="row"><label>Name</label><input type="text" data-k="p.lower.name" placeholder="Leave empty to hide"></div>
@@ -418,18 +421,18 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
     <!-- MUSIC -->
     <section class="tool" id="t-music">
       <div class="card"><h3>🎵 Background music</h3><div id="musicList"></div>
-        <div class="hint">Built-in tracks are original music made for PB Studio, free to use. The admin can add more songs to the team library.</div></div>
+        <div class="hint">Built-in tracks are original music made for PB Studio, free to use. Add your own songs below.</div></div>
       <div class="card"><h3>🎚 Music settings</h3>
         <div class="row"><label>Music volume</label><input type="range" min="0.05" max="1" step="0.05" data-k="p.music.vol"><output></output></div>
         <div class="row"><label>Lower music while people talk</label><input type="checkbox" data-k="p.music.duck"></div>
         <div class="row"><label>Start music from</label><input type="range" min="0" max="60" step="1" data-k="p.music.offset" id="mOffset"><output></output></div>
         <div class="hint">Music keeps playing under the ending card and fades out at the very end.</div>
       </div>
-      <div class="card hide" id="libAdmin"><h3>📚 Team music library (admin)</h3>
+      <div class="card" id="libAdmin"><h3>➕ Add your own song</h3>
         <div class="row"><label>Song name</label><input type="text" id="mName" placeholder="e.g. Yesu Nanna Prana (church choir)"></div>
         <div class="row"><label>Mood</label><select id="mMood"><option>Worship</option><option>Joyful</option><option>Fun</option><option>Quiz</option><option>Calm</option><option>Announcement</option></select></div>
-        <div class="row"><label class="btn sec full">Upload MP3 / M4A<input type="file" id="mFile" accept="audio/*" hidden></label></div>
-        <div class="hint" id="mUpMsg">Only upload songs the church has the right to use, for example your own choir recordings.</div>
+        <div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn sec grow">📱 Use from my phone<input type="file" id="mPhone" accept="audio/*" hidden></label><label class="btn grow" id="mTeamL">☁️ Add to team library<input type="file" id="mFile" accept="audio/*" hidden></label></div>
+        <div class="hint" id="mUpMsg"><b>From my phone:</b> only you can use it, on this phone. <b>Team library:</b> every youth can use it (max 20 MB). Only add songs the church has the right to use, for example your own choir recordings.</div>
       </div>
       <button class="stepbtn" data-step="music">Music done (or no music needed)</button>
     </section>
@@ -507,9 +510,6 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
         <div class="row hide" id="sendRow" style="flex-direction:column;align-items:stretch"><div class="hint" id="sendMsg" style="padding:0 0 6px"></div><div class="prog"><div id="sendBar"></div></div><button class="ib hide" id="sendB" style="align-self:flex-start;margin-top:8px">Send to admin again</button></div>
         <div class="hint">Keep this screen open while exporting (about 1 to 4 minutes for a 2 minute clip). When you are signed in, the finished video goes to the admin automatically.</div>
       </div>
-      <div class="card"><h3>✍️ Hook titles, description &amp; hashtags <span class="sp"></span><button class="ib" id="sugB">Suggest</button></h3>
-        <div id="sugOut" class="hint">After captions are done, Gemini suggests hook titles, a post description and hashtags.</div>
-      </div>
     </section>
   </div>
 
@@ -538,11 +538,11 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
     <div class="dbody">
       <div class="hint" id="instNote">Your browser did not offer the one-tap install yet. Install it like this:</div>
       <div class="checklist">
-        <div class="ck" id="instAndroid"><span class="ckc">1</span><span><b>Android (Chrome):</b> tap the ⋮ menu at the top right, then <b>"Install app"</b> (or "Add to Home screen"), then <b>Install</b>.</span></div>
+        <div class="ck" id="instAndroid"><span class="ckc">1</span><span><b>Android (Chrome):</b> tap the ⋮ menu at the top right, then <b>"Install app"</b> (or "Add to Home screen"). If it asks, choose <b>Install</b>, not "Create shortcut". An icon with a small Chrome logo on it is only a shortcut.</span></div>
         <div class="ck" id="instIos"><span class="ckc">2</span><span><b>iPhone (Safari):</b> tap the Share button ⬆️, scroll down, tap <b>"Add to Home Screen"</b>, then <b>Add</b>.</span></div>
         <div class="ck" id="instDesk"><span class="ckc">3</span><span><b>Laptop (Chrome or Edge):</b> click the install icon ⊕ at the right end of the address bar, or ⋮ menu → <b>"Cast, save and share"</b> → <b>"Install page as app"</b>.</span></div>
       </div>
-      <div class="hint">Open the app from the new <b>PB Studio</b> icon on your home screen. Your reels stay saved. If an old "PB Clips" icon is on your phone, remove it and install again to get the new name and icon.</div>
+      <div class="hint">Open the app from the new <b>PB Studio</b> icon on your home screen. Your reels stay saved. If the old "PB Clips" app is on your phone, <b>uninstall</b> it first (long-press its icon, then App info, then Uninstall). Only removing the icon from the home screen is not enough, and Chrome will then only offer a shortcut.</div>
     </div>
   </div>
 </dialog>
@@ -715,7 +715,7 @@ const SERVER = { ok:false, hasAdmin:true };
 async function api(path, opt={}){
   const h=Object.assign({}, opt.headers||{}); if(AUTH?.token) h.authorization='Bearer '+AUTH.token;
   if(opt.json!==undefined){ h['content-type']='application/json'; opt.body=JSON.stringify(opt.json); }
-  const r=await fetch('/api/'+path,{method:opt.method||'GET',headers:h,body:opt.body,keepalive:!!opt.keepalive});
+  const r=await fetch('api/'+path,{method:opt.method||'GET',headers:h,body:opt.body,keepalive:!!opt.keepalive});
   const j=await r.json().catch(()=>({}));
   if(r.status===401&&AUTH?.mode==='server'&&!path.startsWith('login')){ signOut(true); throw new Error(j.error||'Please sign in again'); }
   if(!r.ok) throw new Error(j.error||('Server error '+r.status)); return j; }
@@ -728,7 +728,7 @@ let authMode='in';
 function show(id){ $$('.screen').forEach(s=>s.classList.toggle('on',s.id===id)); editorOpen = id==='ed'; if(!editorOpen){ pause(); } }
 async function boot(){
   paintIcons(); setTheme(document.documentElement.dataset.theme);
-  try{ const r=await fetch('/api/status'); const j=await r.json(); SERVER.ok=!!j.ok; SERVER.hasAdmin=j.hasAdmin; }catch(e){ SERVER.ok=false; }
+  try{ const r=await fetch('api/status'); const j=await r.json(); SERVER.ok=!!j.ok; SERVER.hasAdmin=j.hasAdmin; }catch(e){ SERVER.ok=false; }
   if(AUTH?.mode==='server' && SERVER.ok){ try{ const j=await api('me'); AUTH.user=j.user; LS.set('pb.auth',AUTH); await pullBrand(); return openLibrary(); }catch(e){ AUTH=null; } }
   if(AUTH?.mode==='local') return openLibrary();
   showAuth(); }
@@ -829,13 +829,13 @@ $('#tList').onclick=e=>{ const it=e.target.closest('[data-ad]'); if(it) openAdmi
 async function openAdminClip(id){ const d=$('#adD'), body=$('#adBody'); body.innerHTML='<div class="empty">Loading…</div>'; d.showModal();
   try{ const {project:p}=await api('projects/'+id); const uname=teamData.users.find(u=>u.id===p.user_id)?.name||'?'; $('#adTitle').firstChild.textContent=(p.title||'Reel')+' ';
     const data=p.data?merge(DEFAULT_PROJECT(),migrateRaw(p.data)):null; const steps=data?stepsOf(data,true):[];
-    const vurl=p.export_id?`/api/exports/${p.export_id}/file?t=${AUTH.token}`:'';
+    const vurl=p.export_id?`api/exports/${p.export_id}/file?t=${AUTH.token}`:'';
     body.innerHTML=`${vurl?`<video id="adVideo" controls playsinline preload="metadata" src="${vurl}"></video>`:`<div class="thumb" style="width:100%;height:220px;border-radius:0;background-size:contain;background-image:url('${p.thumb||''}')"></div>`}
       <div class="row"><span class="grow"><b>${esc(uname)}</b> · ${data?typeChip(data.type):''}${p.status==='done'?'finished':'in progress'} · updated ${ago(p.updated)}${p.export_size?` · ${mb(p.export_size)}`:''}</span>${vurl?`<a class="btn" href="${vurl}&dl=1" download>⬇ Download</a>`:''}</div>
       <div class="bigpct"><div class="num">${p.progress}%</div><div style="flex:1"><div class="pbar" style="height:10px"><i style="width:${p.progress}%"></i></div></div></div>
       <div class="checklist">${steps.map(ckRow).join('')}</div>
       ${data?`<div class="hint">${data.items.length} clip(s)/photo(s)${data.fx.length?` · ${data.fx.length} extras`:''}${data.music.src?` · music: ${esc(data.music.name)}`:''}${data.title.text?` · hook title: <b>${esc(data.title.text)}</b>`:''}</div>`:''}
-      ${data&&data.caps.length?`<div class="sect" style="margin:12px">Captions (${data.caps.filter(c=>c.ok).length}/${data.caps.length} checked)</div><div style="padding:0 12px 12px;font-size:14px">${data.caps.map(c=>`<div style="padding:3px 0">${c.ok?'✅':'⬜'} <span class="chip">${LANGS[c.lang]?.n||c.lang}</span> ${esc(c.text)}</div>`).join('')}</div>`:''}
+      ${data&&data.caps.length?`<div class="sect" style="margin:12px">Captions (${capsDone(data)?'checked ✅':'not checked yet'})</div><div style="padding:0 12px 12px;font-size:14px">${data.caps.map(c=>`<div style="padding:3px 0"><span class="chip">${LANGS[c.lang]?.n||c.lang}</span> ${esc(c.text)}</div>`).join('')}</div>`:''}
       <div class="row"><button class="ib" id="adDel">Delete this reel</button>${p.export_id?'<span class="hint" style="padding:0">Finished videos stay on the server for 60 days.</span>':''}</div>`;
     $('#adDel').onclick=async()=>{ if(!confirm('Delete this reel and its video from the server?')) return; await api('projects/'+id,{method:'DELETE'}); d.close(); loadTeam(); };
   }catch(e){ body.innerHTML=`<div class="empty">⚠️ ${esc(e.message)}</div>`; } }
@@ -882,8 +882,9 @@ function soundEvents(){ const ev=[]; for(const f of S.p.fx){ if(f.k==='countdown
 function sfxPlay(name){ if(!sfxEls[name]) sfxEls[name]=new Audio('sfx/'+name+'.m4a'); const a=sfxEls[name].cloneNode(); a.volume=0.85; a.play().catch(()=>{}); }
 function playSounds(){ const a=lastSoundT, b=P.t; if(b>a&&b-a<0.6) for(const e of soundEvents()) if(e.t>a&&e.t<=b) sfxPlay(e.name); lastSoundT=b; }
 async function musicBlob(src){ if(!src) return null; if(src.startsWith('b:')){ const m=BUILTIN_MUSIC.find(x=>x.id===src); const r=await fetch(m.file); if(!r.ok) throw new Error('Music file missing'); return await r.blob(); }
+  if(src.startsWith('u:')){ const u=await IDB.get('music',src).catch(()=>null); if(u) return u; throw new Error('This song was added on another phone. Pick a song again in Music.'); }
   const id=src.slice(2); let b=await IDB.get('music',id).catch(()=>null); if(b) return b; if(!online()) throw new Error('Sign in to use team library music');
-  const r=await fetch(`/api/music/${id}/file`,{headers:{authorization:'Bearer '+AUTH.token}}); if(!r.ok) throw new Error('Could not load this song'); b=await r.blob(); IDB.put('music',b,id).catch(()=>{}); return b; }
+  const r=await fetch(`api/music/${id}/file`,{headers:{authorization:'Bearer '+AUTH.token}}); if(!r.ok) throw new Error('Could not load this song'); b=await r.blob(); IDB.put('music',b,id).catch(()=>{}); return b; }
 let musLoading=false;
 async function ensureMusic(){ const src=S.p.music.src; if(musKey===src||musLoading) return; musLoading=true; try{ if(mus.src&&mus.src.startsWith('blob:')) URL.revokeObjectURL(mus.src); if(!src){ mus.removeAttribute('src'); musKey=''; } else { const b=await musicBlob(src); mus.src=URL.createObjectURL(b); await once(mus,'loadedmetadata',5000); musKey=src; $('#mOffset').max=Math.max(1,Math.floor((mus.duration||60)-5)); } }catch(e){ toast(e.message); } musLoading=false; }
 function syncMusic(force){ if(!S.p.music.src){ mus.pause(); return; } if(musKey!==S.p.music.src){ ensureMusic().then(()=>syncMusic(true)); return; }
@@ -894,12 +895,12 @@ function syncMusic(force){ if(!S.p.music.src){ mus.pause(); return; } if(musKey!
 function stepsOf(p, serverMode=online()){
   const trimmed=p.items.some(it=>it.kind==='video'&&(it.in>0.05||it.out<it.srcDur-0.05));
   const framed=p.items.some(it=>{ const f=it.frame; return f.keys.length||Math.abs(f.cx-0.5)>0.01||Math.abs(f.cy-0.5)>0.01||Math.abs(f.zoom-1)>0.01||f.mode!=='crop'; })||p.aspect!=='9:16';
-  const ok=p.caps.length? p.caps.filter(c=>c.ok).length/p.caps.length : 0;
+  const ok=capsDone(p)?1:0;
   const s=[
     {k:'clips',tool:'clips',label:'Arrange & trim the clips',w:10,done:(p.steps.clips||trimmed||p.items.length>1)?1:0},
     {k:'frame',tool:'frame',label:'Frame the people',w:10,done:(p.steps.frame||framed)?1:0},
     {k:'captions',tool:'captions',label:'Make the captions',w:15,done:p.caps.length?1:0},
-    {k:'check',tool:'captions',label:'Check every caption line',w:20,done:ok,note:p.caps.length?`${p.caps.filter(c=>c.ok).length}/${p.caps.length} lines`:''},
+    {k:'check',tool:'captions',label:'Check the captions',w:20,done:ok,note:p.caps.length&&!ok?'tap "Captions are correct"':''},
     {k:'style',tool:'style',label:'Choose the caption style',w:10,done:(p.steps.style||p.style.preset!=='classic')?1:0},
     {k:'title',tool:'title',label:'Add a hook title',w:5,done:p.title.text.trim()?1:0},
     {k:'music',tool:'music',label:'Music (or no music)',w:5,done:(p.steps.music||p.music.src)?1:0},
@@ -1209,7 +1210,7 @@ function drawTimeline(){ const dpr=devicePixelRatio||1, w=Math.round(tl.clientWi
   const pad=TLP*dpr, X=t=>pad+t/TOTAL*(w-2*pad); const cur=at(P.t);
   tlx.font=`${10*dpr}px Poppins,sans-serif`; tlx.fillStyle='rgba(255,255,255,.4)'; const stepT=TOTAL>90?15:TOTAL>40?10:5; for(let t=0;t<=TOTAL;t+=stepT){ tlx.fillRect(X(t),0,1*dpr,h*0.16); tlx.fillText(fmt(t,0),X(t)+3*dpr,h*0.14); }
   for(const r of LAY){ tlx.fillStyle=r.it.kind==='photo'?'#2c3a4a':(r.i%2?'#3b2a30':'#33252a'); tlx.fillRect(X(r.start)+1*dpr,h*0.2,X(r.end)-X(r.start)-2*dpr,h*0.6); tlx.fillStyle='rgba(255,255,255,.55)'; tlx.fillText((r.it.kind==='photo'?'📷':'')+(r.i+1),X(r.start)+4*dpr,h*0.76); }
-  for(const x of visibleCaps()){ tlx.fillStyle=(LANGS[x.c.lang]?.c||'#fff'); tlx.globalAlpha=0.9; tlx.fillRect(X(x.s),h*0.3,Math.max(2,X(x.e)-X(x.s)-1),h*0.24); if(x.c.ok){ tlx.fillStyle='#22a861'; tlx.fillRect(X(x.s),h*0.56,Math.max(2,X(x.e)-X(x.s)-1),h*0.05); } }
+  for(const x of visibleCaps()){ tlx.fillStyle=(LANGS[x.c.lang]?.c||'#fff'); tlx.globalAlpha=0.9; tlx.fillRect(X(x.s),h*0.3,Math.max(2,X(x.e)-X(x.s)-1),h*0.24); if(capsDone(S.p)){ tlx.fillStyle='#22a861'; tlx.fillRect(X(x.s),h*0.56,Math.max(2,X(x.e)-X(x.s)-1),h*0.05); } }
   tlx.globalAlpha=1; for(const f of S.p.fx){ tlx.fillStyle=f.k==='sfx'?'#38bdf8':'#f59e0b'; tlx.fillRect(X(f.t),h*0.84,Math.max(3*dpr,X(Math.min(TOTAL,f.t+f.dur))-X(f.t)),h*0.09); }
   for(const r of LAY) for(const k of r.it.frame.keys){ const x=X(seqOfLocal(r,k.t)), y=h*0.7; tlx.fillStyle='#ff4d6d'; tlx.beginPath(); tlx.moveTo(x,y-5*dpr); tlx.lineTo(x+5*dpr,y); tlx.lineTo(x,y+5*dpr); tlx.lineTo(x-5*dpr,y); tlx.fill(); }
   if(cur){ tlx.strokeStyle='#e23b55'; tlx.lineWidth=2*dpr; tlx.strokeRect(X(cur.start)+1*dpr,h*0.2,X(cur.end)-X(cur.start)-2*dpr,h*0.6); for(const [t,dir] of [[cur.start,1],[cur.end,-1]]){ const x=X(t); tlx.fillStyle='#e23b55'; tlx.fillRect(dir>0?x:x-8*dpr,h*0.16,8*dpr,h*0.68); tlx.fillStyle='#fff'; tlx.fillRect(dir>0?x+3*dpr:x-5*dpr,h*0.4,2*dpr,h*0.2); } }
@@ -1277,14 +1278,33 @@ async function loadFonts(){ const fams=new Set(['Baloo Tamma 2','Baloo 2','Poppi
   await Promise.all([...fams].flatMap(f=>[400,600,800].map(w=>document.fonts.load(`${w} 40px "${f}"`,'ಅಆಕ ಸ್ನೇಹಿತರು अआक मित्र Aa').catch(()=>{})))); requestDraw(); }
 
 /* ================= caption list (times shown on the reel timeline) ================= */
-function renderCaps(){ const box=$('#caps'), all=S.p.caps; capsCache=null; const xs=capsSeq(); $('#capCount').textContent=all.length?`${all.filter(c=>c.ok).length}/${all.length} checked`:''; if(!xs.length){ box.innerHTML='<div class="hint">No captions yet. Tap "Transcribe" above, or "+ At playhead" to type your own.</div>'; return; }
+const capsDone=p=>!!(p.caps&&p.caps.length)&&(p.capsOk??p.caps.every(c=>c.ok));
+const langMismatch=c=>!!(c.text||'').trim()&&SCRIPT_OF[scriptOfText(c.text)]!==SCRIPT_OF[c.lang];
+function updCapsOkB(){ const b=$('#capsOkB'); if(!b) return; const has=S.p.caps.length, d=capsDone(S.p); b.classList.toggle('hide',!has); b.classList.toggle('sec',d); b.textContent=d?'✅ Captions checked (tap to undo)':'✓ Captions are correct'; }
+$('#capsOkB').onclick=()=>{ if(!S.p.caps.length) return; pushUndo(); const d=!capsDone(S.p); S.p.capsOk=d; S.p.caps.forEach(c=>c.ok=d); renderCaps(); drawTimeline(); save(); renderTips(); toast(d?'Captions marked as checked.':'Captions marked as not checked.'); };
+const SCRIPT_NAME={kn:'Kannada script',hi:'Devanagari script',mr:'Devanagari script',en:'English (Latin letters)',te:'Telugu script',ta:'Tamil script',ml:'Malayalam script'};
+async function redoLine(c,btn){ const it=S.p.items.find(i=>i.id===c.item); if(!it||it.kind!=='video') return toast('This line is not on a video clip.');
+  const L=LANGS[c.lang]?.n||c.lang; btn.disabled=true; const old=btn.textContent; btn.textContent='⏳';
+  try{ const from=Math.max(it.in,c.s-0.3), to=Math.min(it.out,c.e+0.3); const a=await itemAudio({...it,id:'redo-tmp',in:from,out:to},16000,true); if(!a) throw new Error('No sound found for this line.');
+    const xs=capsSeq(); const k=xs.findIndex(x=>x.c===c); const prev=xs[k-1]?.c.text||'', next=xs[k+1]?.c.text||''; const T=TYPES[S.p.type]||TYPES.sermon;
+    const prompt=`This short audio (${(to-from).toFixed(1)} seconds) is ONE subtitle line from ${T.ctx} at Prarthana Bhavan church, Belagavi.
+The person in this audio is speaking ${L}. Write exactly what is said, in ${L}, using ${SCRIPT_NAME[c.lang]||'its native script'}. Do not translate it into any other language and do not use the letters of another language.${c.lang==='hi'?' In this church the Kannada sermon is translated into Hindi, so this part is Hindi words written in Devanagari (for example: है, और, परमेश्वर, यीशु), never Kannada letters.':''}${c.lang==='kn'?' Write it in Kannada letters (ಕನ್ನಡ), never in Devanagari.':''}
+Earlier this line was written as: "${c.text}". That may be in the wrong language or misheard, so listen again carefully.
+For context only, the line before was: "${prev}" and the line after is: "${next}".
+Keep the speaker's natural spoken words. If a Bible verse is quoted, use the BSI Bible wording for Kannada and Hindi, and the NIV for English.${S.b.vocab?' Names and words that may appear (spell them like this): '+S.b.vocab:''}
+Also give "en": a short natural English meaning of the line. Return only the JSON object.`;
+    const body={contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:'audio/wav',data:wavB64(a.pcm)}}]}],generationConfig:{temperature:0.1,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{text:{type:'STRING'},en:{type:'STRING'}},required:['text','en']}}};
+    const j=parseJSON(await gemini(body,{timeout:60000,onStatus:m=>toast(m)})); if(!j.text||!j.text.trim()) throw new Error('Gemini heard no words in this line.');
+    pushUndo(); c.text=j.text.trim(); c.en=(j.en||'').trim(); capsCache=null; renderCaps(); save(); requestDraw(); toast('Line redone in '+L+'. Play it (▶) to check.');
+  }catch(err){ toast('⚠️ '+err.message,5000); } btn.disabled=false; btn.textContent=old; }
+function renderCaps(){ const box=$('#caps'), all=S.p.caps; capsCache=null; const xs=capsSeq(); $('#capCount').textContent=all.length?(capsDone(S.p)?'✅ checked':`${all.length} lines, not checked yet`):''; updCapsOkB(); if(!xs.length){ box.innerHTML='<div class="hint">No captions yet. Tap "Transcribe" above, or "+ At playhead" to type your own.</div>'; return; }
   box.innerHTML=xs.map(({c,s,e})=>`<div class="cap" data-id="${c.id}"><div class="ch">
     <button class="mini" data-cap="${c.id}" data-a="go" title="Play this line">▶</button>
     <input class="tm" data-cap="${c.id}" data-f="s" value="${s.toFixed(2)}" inputmode="decimal"><input class="tm" data-cap="${c.id}" data-f="e" value="${e.toFixed(2)}" inputmode="decimal">
-    <button class="lg" data-cap="${c.id}" data-a="lang" style="background:${LANGS[c.lang]?.c||'#fff'}">${LANGS[c.lang]?.n||c.lang}</button><span style="flex:1"></span>
+    <button class="lg" data-cap="${c.id}" data-a="lang" style="background:${LANGS[c.lang]?.c||'#fff'}" title="Change language">${LANGS[c.lang]?.n||c.lang}</button><button class="mini" data-cap="${c.id}" data-a="redo" title="Listen again and redo this line in the chosen language">🔄</button>${langMismatch(c)?'<span class="chip" style="background:#e8a31733;color:var(--warn);font-weight:700" title="The letters do not match the language. Pick the right language and tap 🔄">⚠ check</span>':''}<span style="flex:1"></span>
     <button class="mini" data-cap="${c.id}" data-a="sHere" title="Start at playhead">⇤</button><button class="mini" data-cap="${c.id}" data-a="eHere" title="End at playhead">⇥</button>
     <button class="mini" data-cap="${c.id}" data-a="split" title="Split at cursor">✂</button><button class="mini" data-cap="${c.id}" data-a="merge" title="Join with next">⤵</button><button class="mini" data-cap="${c.id}" data-a="del" title="Delete">🗑</button>
-    <button class="okb ${c.ok?'on':''}" data-cap="${c.id}" data-a="ok" title="Checked">✓</button></div>
+    </div>
     <textarea data-cap="${c.id}" data-f="text" rows="1">${esc(c.text)}</textarea>
     ${(S.p.cap.english||S.p.cap.englishOnly)?`<textarea class="en" data-cap="${c.id}" data-f="en" rows="1" placeholder="English meaning">${esc(c.en||'')}</textarea>`:''}</div>`).join('');
   highlightCurCap(true); }
@@ -1297,7 +1317,7 @@ $('#caps').addEventListener('focusin',e=>{ if(e.target.dataset.cap){ pushUndo();
 $('#caps').addEventListener('click',e=>{ const b=e.target.closest('button[data-a]'); if(!b) return; const c=capById(b.dataset.cap); if(!c) return; const a=b.dataset.a, cs=S.p.caps, i=cs.indexOf(c), r=rOfItem(c.item);
   if(a==='go'){ if(!r) return; seek(seqOfLocal(r,c.s)).then(()=>{ playUntil=seqOfLocal(r,c.e); play(); }); return; }
   pushUndo();
-  if(a==='ok'){ c.ok=!c.ok; b.classList.toggle('on',c.ok); $('#capCount').textContent=`${cs.filter(c=>c.ok).length}/${cs.length} checked`; save(); drawTimeline(); return; }
+  if(a==='redo'){ redoLine(c,b); return; }
   const pr=at(P.t), samePlace=pr&&r&&pr.i===r.i, lp=pr?localOf(pr,P.t):0;
   if(a==='lang'){ const order=[...new Set([...S.b.langs,'kn','hi','en'])]; c.lang=order[(order.indexOf(c.lang)+1)%order.length]; }
   if(a==='sHere'){ if(!samePlace) return toast('Move the playhead inside this caption\'s clip first.'); c.s=Math.min(lp,c.e-0.1); }
@@ -1335,18 +1355,24 @@ $('#fxList').addEventListener('click',e=>{ const b=e.target.closest('[data-fxa]'
 
 /* ================= music tool ================= */
 let libTracks=null;
-async function renderMusic(){ const box=$('#musicList'); $('#libAdmin').classList.toggle('hide',!isAdmin());
+const mySongs=()=>LS.get('pb.mysongs',[]);
+async function renderMusic(){ const box=$('#musicList'); $('#mTeamL').classList.toggle('hide',!online());
   if(libTracks===null&&online()){ libTracks=[]; try{ libTracks=(await api('music')).tracks; }catch(e){} }
   const row=(id,name,sub,canDel)=>`<div class="mrow ${S.p.music.src===id?'sel':''}" data-m="${id}"><button class="ib icon" data-prev="${id}" title="Listen">▶</button><div class="mid"><b>${esc(name)}</b><small>${esc(sub)}</small></div>${canDel?`<button class="ib icon" data-mdel="${id}" title="Remove from library">🗑</button>`:''}<button class="ib" data-use="${id}">${S.p.music.src===id?'✓ Using':'Use'}</button></div>`;
   box.innerHTML = row('','No music','Only the voices from the clips',false) + '<div class="sect" style="margin:10px 12px 4px">Built-in</div>' + BUILTIN_MUSIC.map(m=>row(m.id,m.name,m.mood,false)).join('')
-    + (online()? '<div class="sect" style="margin:10px 12px 4px">Team library</div>' + (libTracks&&libTracks.length? libTracks.map(t=>row('l:'+t.id,t.name,(t.mood||'')+' · '+mb(t.size),isAdmin())).join('') : '<div class="hint">No songs in the team library yet.</div>') : ''); }
+    + (mySongs().length? '<div class="sect" style="margin:10px 12px 4px">On this phone</div>' + mySongs().map(t=>row(t.id,t.name,(t.mood||'')+' · '+mb(t.size)+' · only you',true)).join('') : '')
+    + (online()? '<div class="sect" style="margin:10px 12px 4px">Team library</div>' + (libTracks&&libTracks.length? libTracks.map(t=>row('l:'+t.id,t.name,[t.mood,mb(t.size),t.uname?'added by '+t.uname:''].filter(Boolean).join(' · '),isAdmin()||(t.user_id&&t.user_id===AUTH.user?.id))).join('') : '<div class="hint">No songs in the team library yet.</div>') : ''); }
 const prevAudio=new Audio(); let prevId='';
 $('#musicList').onclick=async e=>{ const use=e.target.closest('[data-use]'), pr=e.target.closest('[data-prev]'), del=e.target.closest('[data-mdel]');
   if(pr){ const id=pr.dataset.prev; if(!id){ return; } if(prevId===id&&!prevAudio.paused){ prevAudio.pause(); pr.textContent='▶'; return; } try{ const b=await musicBlob(id); prevAudio.src=URL.createObjectURL(b); prevAudio.volume=0.8; prevAudio.currentTime=0; prevAudio.play(); prevId=id; $$('[data-prev]').forEach(x=>x.textContent='▶'); pr.textContent='❚❚'; setTimeout(()=>{ if(prevId===id) { prevAudio.pause(); pr.textContent='▶'; } },15000); }catch(err){ toast(err.message); } return; }
-  if(del){ const id=del.dataset.mdel.slice(2); if(!confirm('Remove this song from the team library?')) return; try{ await api('music/'+id,{method:'DELETE'}); libTracks=null; renderMusic(); }catch(err){ toast(err.message); } return; }
-  if(use){ prevAudio.pause(); pushUndo(); const id=use.dataset.use; const m=BUILTIN_MUSIC.find(x=>x.id===id)||libTracks?.map(t=>({id:'l:'+t.id,name:t.name})).find(x=>x.id===id); S.p.music.src=id; S.p.music.name=m?.name||''; S.p.music.offset=0; musKey=''; await ensureMusic(); syncInputs(); renderMusic(); save(); toast(id?'Music set. Press play to hear it with the reel.':'Music removed.'); } };
+  if(del){ const full=del.dataset.mdel;
+    if(full.startsWith('u:')){ if(!confirm('Remove this song from your phone?')) return; await IDB.del('music',full).catch(()=>{}); LS.set('pb.mysongs',mySongs().filter(t=>t.id!==full)); if(S.p.music.src===full){ S.p.music.src=''; S.p.music.name=''; musKey=''; ensureMusic(); save(); } renderMusic(); return; }
+    const id=full.slice(2); if(!confirm('Remove this song from the team library?')) return; try{ await api('music/'+id,{method:'DELETE'}); libTracks=null; renderMusic(); }catch(err){ toast(err.message); } return; }
+  if(use){ prevAudio.pause(); pushUndo(); const id=use.dataset.use; const m=BUILTIN_MUSIC.find(x=>x.id===id)||mySongs().find(x=>x.id===id)||libTracks?.map(t=>({id:'l:'+t.id,name:t.name})).find(x=>x.id===id); S.p.music.src=id; S.p.music.name=m?.name||''; S.p.music.offset=0; musKey=''; await ensureMusic(); syncInputs(); renderMusic(); save(); toast(id?'Music set. Press play to hear it with the reel.':'Music removed.'); } };
+$('#mPhone').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; if(f.size>80e6){ toast('Song is too large (max 80 MB).'); return; } const name=($('#mName').value.trim()||f.name.replace(/\.[^.]+$/,'')).slice(0,80);
+  try{ const id='u:'+uid(); await IDB.put('music',f,id); LS.set('pb.mysongs',[{id,name,mood:$('#mMood').value,size:f.size},...mySongs()]); $('#mName').value=''; pushUndo(); S.p.music.src=id; S.p.music.name=name; S.p.music.offset=0; musKey=''; await ensureMusic(); syncInputs(); renderMusic(); save(); $('#mUpMsg').textContent='✅ Added from your phone and set as the music for this reel.'; }catch(err){ toast('Could not save the song: '+err.message); } };
 $('#mFile').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; if(f.size>20e6){ toast('Song is too large (max 20 MB).'); return; } const name=$('#mName').value.trim()||f.name.replace(/\.[^.]+$/,'');
-  $('#mUpMsg').textContent='Uploading…'; try{ await fetch(`/api/music?name=${encodeURIComponent(name)}&mood=${encodeURIComponent($('#mMood').value)}`,{method:'POST',headers:{authorization:'Bearer '+AUTH.token,'content-type':f.type||'audio/mpeg'},body:f}).then(async r=>{ if(!r.ok) throw new Error((await r.json().catch(()=>({}))).error||r.status); }); $('#mUpMsg').textContent='✅ Added to the team library. Every youth can use it now.'; $('#mName').value=''; libTracks=null; renderMusic(); }catch(err){ $('#mUpMsg').textContent='⚠️ '+err.message; } };
+  $('#mUpMsg').textContent='Uploading…'; try{ await fetch(`api/music?name=${encodeURIComponent(name)}&mood=${encodeURIComponent($('#mMood').value)}`,{method:'POST',headers:{authorization:'Bearer '+AUTH.token,'content-type':f.type||'audio/mpeg'},body:f}).then(async r=>{ if(!r.ok) throw new Error((await r.json().catch(()=>({}))).error||r.status); }); $('#mUpMsg').textContent='✅ Added to the team library. Every youth can use it now. Tap Use on it to add it to this reel.'; $('#mName').value=''; libTracks=null; renderMusic(); }catch(err){ $('#mUpMsg').textContent='⚠️ '+err.message; } };
 
 /* ================= actions ================= */
 function syncAfter(){ invalidate(); syncInputs(); if(curTool==='clips') renderItems(); refreshKeys(); requestDraw(); renderTips(); save(); }
@@ -1455,7 +1481,7 @@ $('#trB').onclick=async()=>{ if(!LAY.length) return; if(S.p.caps.length&&!confir
     const prompt=`You are an expert subtitle editor for Prarthana Bhavan, a church in Belagavi, Karnataka, India. This audio (${total.toFixed(1)} seconds${segs.length>1?`, made of ${segs.length} clips joined together`:''}) is ${T.ctx} Transcribe it into subtitle segments for an Instagram Reel / YouTube Short.
 Languages that may be spoken: ${langs}. Transcribe every part EXACTLY as spoken, in the language actually spoken. Do not translate the "text" field.
 Rules:
-1. Script: write each segment in the native script of its language. Kannada in Kannada script, Hindi and Marathi in Devanagari, Telugu/Tamil/Malayalam in their scripts, English in Latin letters. Never write Hindi in Kannada letters or the other way round. English words used inside an Indian-language sentence (phone, church, Sunday) are written in that sentence's script.
+1. Script: write each segment in the native script of its language. Kannada in Kannada script, Hindi and Marathi in Devanagari, Telugu/Tamil/Malayalam in their scripts, English in Latin letters. Never write Hindi in Kannada letters or the other way round. When a preacher speaks Kannada and a translator repeats it in Hindi, every translator part is Hindi and must be in Devanagari. Decide the language of each segment by listening to its own words, not from the segment before it. English words used inside an Indian-language sentence (phone, church, Sunday) are written in that sentence's script.
 2. Keep the speakers' natural spoken style and words (do not make it formal), but fix obvious mishearings using the context.
 3. Segments must be short for vertical video: at most about 7 words or 3.5 seconds. Break at natural pauses. One segment never mixes two speakers or two languages.
 4. "start" and "end" are seconds from the beginning of this audio, accurate to 0.1 s, matching exactly when those words are heard. Segments are in order and do not overlap. Leave out silence, music, applause and noise.
@@ -1470,8 +1496,8 @@ Return only the JSON array.`;
     st.textContent='3/3 Lining up the timings…'; pushUndo();
     S.p.caps=arr.filter(x=>x.text&&x.text.trim()).map(x=>{ const s=+x.start, e=+x.end; const sg=segs.find(g=>s>=g.at&&s<g.at+g.len)||segs[segs.length-1]; const it=sg.r.it; const ls=it.in+(s-sg.at), le=Math.min(it.out,it.in+(e-sg.at));
       return {id:uid(),item:it.id,s:clamp(ls,it.in,it.out),e:clamp(le,it.in,it.out),lang:LANGS[x.lang]?x.lang:scriptOfText(x.text),text:x.text.trim(),en:(x.en||'').trim(),ok:false}; }).filter(c=>c.e>c.s);
-    splitLong(40); snapToPauses(); renderLangSegs(); renderCaps(); save(); requestDraw(); renderTips();
-    st.textContent=`Done: ${S.p.caps.length} lines. Now play each line, fix any words and tap ✓.`;
+    S.p.capsOk=false; splitLong(40); snapToPauses(); renderLangSegs(); renderCaps(); save(); requestDraw(); renderTips();
+    st.textContent=`Done: ${S.p.caps.length} lines. Play the reel, fix any words, then tap "Captions are correct" at the bottom.`;
   }catch(err){ st.textContent='⚠️ '+err.message; console.error(err); }
   btn.disabled=false; };
 $('#sugB').onclick=async()=>{ const out=$('#sugOut'); if(!S.p.caps.length){ out.textContent='Make the captions first.'; return; } out.textContent='Thinking…';
@@ -1510,7 +1536,7 @@ function renderTips(){ if(!LAY.length) return; const [W,H]=outSize(), T=[], st=S
     if(r.it.frame.mode==='crop'&&up>2.2) add('warn',`Zoomed in ${up.toFixed(1)}× from the original, so it may look soft. Zoom out a little.`); else if(r.it.frame.mode==='crop'&&up>1.4) add('info',`The vertical crop enlarges this clip ${up.toFixed(1)}×. Normal for landscape recordings; 4K or vertical recording gives sharper reels.`); else add('ok','Picture sharpness is good for this crop.'); }
     add('info','Frame people so their eyes sit about one third from the top. Leave the lower part for captions.'); if(S.p.items.length>1) add('info','Each clip has its own framing. "Use this framing for all clips" copies it.'); }
   if(tool==='captions'){ if(!S.p.caps.length) add('info','Tap "Transcribe clip". Then play it once and fix names and Bible verses.'); else { const long=S.p.caps.filter(c=>c.text.replace(/\*/g,'').length>38).length; if(long) add('warn',`${long} caption line(s) are long. Tap "Split long" so each shows 1 to 2 short lines.`); else add('ok','Caption lengths are good for phones.');
-      const left=S.p.caps.filter(c=>!c.ok).length; if(left) add('info',`${left} line(s) still to check. Play each (▶), fix it, tap ✓.`); else add('ok','Every caption line is checked.'); } }
+      const bad=S.p.caps.filter(langMismatch).length; if(bad) add('warn',`${bad} line(s) are in the wrong letters for their language. Pick the right language and tap 🔄 on each.`); if(!capsDone(S.p)) add('info','Play the reel, fix any words, then tap "Captions are correct" at the bottom.'); else add('ok','Captions are checked.'); } }
   if(tool==='extras'){ if(S.p.type==='quiz'&&!S.p.fx.some(f=>f.k==='question')) add('info','Quiz reel: add a question card at the start, a 5 second countdown, then the answer reveal.');
     const st_=S.p.fx.filter(f=>f.k==='sticker').length; if(st_>6) add('warn',`${st_} stickers is a lot. One sticker per funny moment keeps it clean.`); else if(S.p.type==='fun'&&!st_) add('info','Fun reel: add an emoji sticker and a sound effect on each joke. A zoom punch-in on the funniest face works great.');
     for(const id in (lastRects.fx||{})){ const r=lastRects.fx[id]; if(vert&&zones.some(z=>inter(r,z))){ add('warn','A sticker or card is in the red app zone. Drag it towards the middle.'); break; } }
@@ -1576,7 +1602,7 @@ function showSend(text,pct,retry){ $('#sendRow').classList.remove('hide'); $('#s
 async function sendToAdmin(){ if(!lastBlob||!online()) return; const CH=16*1024*1024, n=Math.ceil(lastBlob.size/CH);
   try{ showSend('Sending the finished video to the admin…',0,false); dirtySync=true; await syncNow();
     const {id}=await api('exports',{method:'POST',json:{projectId:S.p.id,size:lastBlob.size,chunks:n,name:(S.p.name||'reel').replace(/[^\w\- ]/g,'')+'.mp4'}});
-    for(let i=0;i<n;i++){ let tries=0; for(;;){ try{ const r=await fetch(`/api/exports/${id}/${i}`,{method:'PUT',headers:{authorization:'Bearer '+AUTH.token},body:lastBlob.slice(i*CH,Math.min(lastBlob.size,(i+1)*CH))}); if(!r.ok) throw new Error((await r.json().catch(()=>({}))).error||r.status); break; }catch(e){ if(++tries>=3) throw e; await new Promise(r=>setTimeout(r,1500*tries)); } }
+    for(let i=0;i<n;i++){ let tries=0; for(;;){ try{ const r=await fetch(`api/exports/${id}/${i}`,{method:'PUT',headers:{authorization:'Bearer '+AUTH.token},body:lastBlob.slice(i*CH,Math.min(lastBlob.size,(i+1)*CH))}); if(!r.ok) throw new Error((await r.json().catch(()=>({}))).error||r.status); break; }catch(e){ if(++tries>=3) throw e; await new Promise(r=>setTimeout(r,1500*tries)); } }
       showSend(`Sending to admin… ${Math.round((i+1)/n*100)}%`,(i+1)/n*100,false); }
     await api(`exports/${id}/finish`,{method:'POST'}); S.p.exported.sent=true; S.p.exported.exportId=id; await saveNow(); dirtySync=true; await syncNow();
     showSend('✅ Sent to admin. They can watch and download it now.',100,false); renderProgress(); }
