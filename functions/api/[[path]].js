@@ -20,6 +20,7 @@ async function init(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT, file_name TEXT, duration REAL, progress INTEGER DEFAULT 0, status TEXT DEFAULT 'editing', steps TEXT, thumb TEXT, data TEXT, export_id TEXT, export_size INTEGER, export_at INTEGER, created INTEGER, updated INTEGER)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS exports (id TEXT PRIMARY KEY, project_id TEXT, user_id TEXT, name TEXT, size INTEGER, chunks INTEGER, done INTEGER DEFAULT 0, created INTEGER)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS music (id TEXT PRIMARY KEY, name TEXT, mood TEXT, size INTEGER, mime TEXT, created INTEGER)`),
     env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_proj_user ON projects(user_id)`),
   ]);
   ready = true;
@@ -102,7 +103,7 @@ export async function onRequest(ctx) {
   // team brand kit
   if (parts[0] === 'brand') {
     if (M === 'GET') { const r = await env.DB.prepare("SELECT v FROM kv WHERE k='brand'").first(); return json({ brand: r ? JSON.parse(r.v) : null }); }
-    if (M === 'PUT') { if (!isAdmin) return err('Only the admin can publish the brand kit.', 403); const b = await request.text(); if (b.length > 1.5e6) return err('Brand kit too large (logo too big).'); await env.DB.prepare("INSERT INTO kv (k,v) VALUES ('brand',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(b).run(); return json({ ok: true }); }
+    if (M === 'PUT') { if (!isAdmin) return err('Only the admin can publish the brand kit.', 403); const b = await request.text(); if (b.length > 1.9e6) return err('Brand kit too large: remove an uploaded logo.'); await env.DB.prepare("INSERT INTO kv (k,v) VALUES ('brand',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(b).run(); return json({ ok: true }); }
   }
 
   // projects
@@ -167,6 +168,25 @@ export async function onRequest(ctx) {
       await env.FILES.put(`x:${ex.id}:${idx}`, buf, { expirationTtl: CHUNK_TTL });
       return json({ ok: true });
     }
+  }
+
+  // music library (admin uploads, everyone signed in can use)
+  if (parts[0] === 'music') {
+    if (!parts[1] && M === 'GET') return json({ tracks: (await env.DB.prepare('SELECT id,name,mood,size,created FROM music ORDER BY created DESC').all()).results });
+    if (!parts[1] && M === 'POST') {
+      if (!isAdmin) return err('Only the admin can add music.', 403);
+      if (!env.FILES) return err('Video storage not set up: add a KV namespace binding named FILES.', 500);
+      const buf = await request.arrayBuffer(); if (!buf.byteLength) return err('Empty file'); if (buf.byteLength > 20e6) return err('Music file too large (max 20 MB). Use an MP3 or M4A.');
+      const id = rid(8), name = (url.searchParams.get('name') || 'Track').slice(0, 80), mood = (url.searchParams.get('mood') || '').slice(0, 40);
+      await env.FILES.put('m:' + id, buf);
+      await env.DB.prepare('INSERT INTO music (id,name,mood,size,mime,created) VALUES (?,?,?,?,?,?)').bind(id, name, mood, buf.byteLength, request.headers.get('content-type') || 'audio/mpeg', now()).run();
+      return json({ id });
+    }
+    const t = await env.DB.prepare('SELECT * FROM music WHERE id=?').bind(parts[1] || '').first();
+    if (!t) return err('Track not found', 404);
+    if (parts[2] === 'file' && M === 'GET') { const s = await env.FILES.get('m:' + t.id, { type: 'stream' }); if (!s) return err('Track file missing', 404); return new Response(s, { headers: { 'content-type': t.mime, 'content-length': String(t.size), 'cache-control': 'private, max-age=86400' } }); }
+    if (M === 'DELETE') { if (!isAdmin) return err('Only the admin can remove music.', 403); await env.FILES.delete('m:' + t.id); await env.DB.prepare('DELETE FROM music WHERE id=?').bind(t.id).run(); return json({ ok: true }); }
+    if (M === 'PATCH') { if (!isAdmin) return err('Only the admin can rename music.', 403); const b = await body(); await env.DB.prepare('UPDATE music SET name=COALESCE(?,name), mood=COALESCE(?,mood) WHERE id=?').bind(b.name ?? null, b.mood ?? null, t.id).run(); return json({ ok: true }); }
   }
 
   // admin

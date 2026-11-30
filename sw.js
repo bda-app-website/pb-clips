@@ -1,7 +1,7 @@
 // PB Clips offline cache. The app files are cached; /api and Gemini calls always use the network.
-const CACHE = 'pbclips-v4';
+const CACHE = 'pbclips-v6';
 const SHELL = ['./', './index.html', './church-key.js', './logo.png', './manifest.webmanifest', './icon-192.png', './icon-512.png',
-  './vendor/mediabunny.min.mjs', './vendor/mediabunny-aac-encoder.min.mjs'];
+  './vendor/mediabunny.min.mjs', './vendor/mediabunny-aac-encoder.min.mjs', './music/gentle-worship.m4a', './music/hope-rising.m4a', './music/joyful-fellowship.m4a', './music/playful-fun.m4a', './music/quiz-countdown.m4a', './logos/charcoal-gold-wordmark.png', './logos/classic-red.png', './logos/navy-gold-seal.png', './logos/royal-purple-cross.png', './logos/sunrise-bible.png', './logos/teal-modern.png', './sfx/applause.m4a', './sfx/boing.m4a', './sfx/buzzer.m4a', './sfx/ding.m4a', './sfx/drumroll.m4a', './sfx/pop.m4a', './sfx/tada.m4a', './sfx/tick.m4a', './sfx/whoosh.m4a', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
