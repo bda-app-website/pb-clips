@@ -1045,10 +1045,26 @@ function snapToPauses(){ if(!energy) return; const {env,t0}=energy; const E=t=>e
   sortCaps(); for(let i=0;i<cs.length-1;i++){ const a=cs[i], b=cs[i+1]; if(a.e>b.s) a.e=b.s; if(b.s-a.e<0.3) a.e=b.s; if(a.e-a.s<0.25) a.e=Math.min(a.s+0.4,b.s); } }
 const GURL='https://generativelanguage.googleapis.com/v1beta/';
 const apiKey=()=> (S.g.key||'').trim() || (window.PB_CHURCH_KEY||'').trim();
-async function gemini(body){ if(!apiKey()){ $('#setD').showModal(); throw new Error('No Gemini key yet. Ask the admin, or paste your own key in Settings.'); }
-  const r=await fetch(GURL+'models/'+encodeURIComponent(S.g.model||'gemini-flash-latest')+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey()},body:JSON.stringify(body)});
-  const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error?.message||('Gemini error '+r.status));
-  const txt=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join(''); if(!txt) throw new Error('Gemini returned nothing ('+(j.candidates?.[0]?.finishReason||'no reason')+')'); return txt; }
+// Gemini call with automatic retry, timeout and fallback to other models when one is busy.
+const FALLBACK_MODELS=['gemini-flash-latest','gemini-flash-lite-latest','gemini-pro-latest'];
+const BUSY=/high demand|overloaded|unavailable|try again later|resource.?exhausted|quota|rate.?limit|deadline|timed out|internal/i;
+async function gemini(body, opt={}){ if(!apiKey()){ $('#setD').showModal(); throw new Error('No Gemini key yet. Ask the admin, or paste your own key in Settings.'); }
+  const first=S.g.model||'gemini-flash-latest'; const models=[first,...FALLBACK_MODELS.filter(m=>m!==first)]; const say=opt.onStatus||(()=>{}); let lastErr;
+  for(let mi=0; mi<models.length; mi++){ const model=models[mi];
+    for(let attempt=0; attempt<2; attempt++){
+      const ctl=new AbortController(); const tm=setTimeout(()=>ctl.abort(), opt.timeout||150000);
+      try{ const r=await fetch(GURL+'models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey()},body:JSON.stringify(body),signal:ctl.signal});
+        const j=await r.json().catch(()=>({})); clearTimeout(tm);
+        if(!r.ok){ const m=j.error?.message||('Gemini error '+r.status); const e=new Error(m); e.busy=[429,500,502,503,504].includes(r.status)||BUSY.test(m); throw e; }
+        const txt=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join(''); if(!txt){ const e=new Error('Gemini returned nothing ('+(j.candidates?.[0]?.finishReason||'no reason')+')'); e.busy=true; throw e; }
+        if(model!==first) toast('Used '+model+' because '+first+' was busy.');
+        return txt;
+      }catch(e){ clearTimeout(tm); if(e.name==='AbortError'){ e=new Error('Gemini took too long to answer'); e.busy=true; } lastErr=e;
+        if(!e.busy) throw e; // wrong key etc: no point retrying
+        if(attempt===0){ say(`${model} is busy, trying again…`); await new Promise(r=>setTimeout(r,2500)); }
+        else if(mi<models.length-1) say(`${model} is busy, switching to ${models[mi+1]}…`); }
+    } }
+  throw new Error('All Gemini models are busy right now. Please try again in a few minutes. ('+(lastErr?.message||'')+')'); }
 function parseJSON(t){ try{ return JSON.parse(t); }catch(e){ const m=t.match(/[\[{][\s\S]*[\]}]/); if(m) return JSON.parse(m[0]); throw e; } }
 $('#trB').onclick=async()=>{ if(!file) return; if(S.p.caps.length&&!confirm('Replace the current captions with a new transcription?')) return; const btn=$('#trB'), st=$('#trStatus'); btn.disabled=true;
   try{ st.textContent='1/3 Reading the sound from the clip…'; const {pcm,t0}=await getAudio16k(); const len=pcm.length/16000;
@@ -1068,7 +1084,7 @@ ${S.b.vocab?'8. Names and words that may appear (spell them like this): '+S.b.vo
 Return only the JSON array.`;
     const body={contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:'audio/wav',data:wavB64(pcm)}}]}],
       generationConfig:{temperature:0.2,responseMimeType:'application/json',responseSchema:{type:'ARRAY',items:{type:'OBJECT',properties:{start:{type:'NUMBER'},end:{type:'NUMBER'},lang:{type:'STRING'},text:{type:'STRING'},en:{type:'STRING'}},required:['start','end','lang','text','en']}}}};
-    const arr=parseJSON(await gemini(body)); if(!Array.isArray(arr)||!arr.length) throw new Error('No speech found');
+    const arr=parseJSON(await gemini(body,{onStatus:m=>st.textContent='2/3 '+m})); if(!Array.isArray(arr)||!arr.length) throw new Error('No speech found');
     st.textContent='3/3 Lining up the timings…'; pushUndo();
     S.p.caps=arr.filter(x=>x.text&&x.text.trim()).map(x=>({id:uid(), s:clamp(+x.start+t0,0,duration), e:clamp(+x.end+t0,0,duration), lang:LANGS[x.lang]?x.lang:scriptOfText(x.text), text:x.text.trim(), en:(x.en||'').trim(), ok:false})).filter(c=>c.e>c.s);
     sortCaps(); splitLong(40); snapToPauses(); renderLangSegs(); renderCaps(); save(); requestDraw(); renderTips();
@@ -1079,7 +1095,7 @@ $('#sugB').onclick=async()=>{ const out=$('#sugOut'); if(!S.p.caps.length){ out.
   try{ const tr=S.p.caps.map(c=>`[${c.lang}] ${c.text} (${c.en||''})`).join('\n');
     const body={contents:[{role:'user',parts:[{text:`This is the transcript of a short sermon clip from Prarthana Bhavan church, Belagavi (Kannada preaching with Hindi translation):\n${tr}\n\nAs a social media designer for a church, suggest: 4 short hook titles (max 6 words each) to show on screen in the first 3 seconds: 2 in Kannada script, 1 in Hindi (Devanagari), 1 in English. Then an Instagram/YouTube description (2 to 3 short lines in English, plus one line in Kannada), ending with a gentle invitation to visit the church. Then 12 relevant hashtags (mix English, #Belagavi #Belgaum, Christian). Do not use em dashes.`}]}],
       generationConfig:{temperature:0.7,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{titles:{type:'ARRAY',items:{type:'STRING'}},description:{type:'STRING'},hashtags:{type:'ARRAY',items:{type:'STRING'}}},required:['titles','description','hashtags']}}};
-    const j=parseJSON(await gemini(body)); const tags=j.hashtags.map(h=>h.startsWith('#')?h:'#'+h).join(' ');
+    const j=parseJSON(await gemini(body,{onStatus:m=>out.textContent=m})); const tags=j.hashtags.map(h=>h.startsWith('#')?h:'#'+h).join(' ');
     out.className=''; out.innerHTML=j.titles.map(t=>`<div class="sug"><span>${esc(t)}</span><button class="ib" data-title="${esc(t)}">Use as title</button></div>`).join('')+`<div class="sug" style="flex-direction:column;align-items:stretch"><textarea id="descT" rows="6" style="width:100%;background:var(--field);border:1px solid var(--line);border-radius:9px;padding:8px">${esc(j.description+'\n\n'+tags)}</textarea><button class="ib" id="copyD" style="align-self:flex-start">Copy description</button></div>`;
   }catch(err){ out.textContent='⚠️ '+err.message; } };
 $('#sugOut').onclick=e=>{ if(e.target.dataset.title){ pushUndo(); S.p.title.text=e.target.dataset.title; syncInputs(); save(); requestDraw(); toast('Title set. See it at the start of the clip.'); } if(e.target.id==='copyD') navigator.clipboard.writeText($('#descT').value).then(()=>toast('Copied. Paste it when you post.')); };
@@ -1090,7 +1106,7 @@ $('#setClose').onclick=()=>$('#setD').close();
 function fillModels(list){ const sel=$('#modelSel'); const models=list||LS.get('pb.models',['gemini-flash-latest','gemini-flash-lite-latest','gemini-pro-latest']); if(!models.includes(S.g.model)) models.unshift(S.g.model); sel.innerHTML=models.map(m=>`<option>${m}</option>`).join(''); sel.value=S.g.model; }
 $('#loadModels').onclick=async()=>{ try{ const r=await fetch(GURL+'models?pageSize=200',{headers:{'x-goog-api-key':apiKey()}}); const j=await r.json(); if(!r.ok) throw new Error(j.error?.message||r.status);
   const ms=j.models.filter(m=>m.supportedGenerationMethods?.includes('generateContent')&&/gemini/.test(m.name)&&!/image|tts|embedding|live|robotics|computer/.test(m.name)).map(m=>m.name.replace('models/','')); ms.sort((a,b)=>(b.includes('latest')-a.includes('latest'))||a.localeCompare(b)); LS.set('pb.models',ms); fillModels(ms); $('#keyStatus').textContent=ms.length+' models available.'; }catch(e){ $('#keyStatus').textContent='⚠️ '+e.message; } };
-$('#testKey').onclick=async()=>{ $('#keyStatus').textContent='Testing…'; try{ const t=await gemini({contents:[{role:'user',parts:[{text:'Reply with the single word: ready'}]}]}); $('#keyStatus').textContent='✅ Captions connection works ('+S.g.model+'): '+t.trim().slice(0,40); }catch(e){ $('#keyStatus').textContent='⚠️ '+e.message; } };
+$('#testKey').onclick=async()=>{ $('#keyStatus').textContent='Testing…'; try{ const t=await gemini({contents:[{role:'user',parts:[{text:'Reply with the single word: ready'}]}]},{timeout:30000,onStatus:m=>$('#keyStatus').textContent=m}); $('#keyStatus').textContent='✅ Captions connection works ('+S.g.model+'): '+t.trim().slice(0,40); }catch(e){ $('#keyStatus').textContent='⚠️ '+e.message; } };
 
 /* SRT */
 function toSRT(){ const ts=t=>{ const ms=Math.round(Math.max(0,t)*1000); const p=(n,l=2)=>String(n).padStart(l,'0'); return `${p(Math.floor(ms/3600000))}:${p(Math.floor(ms/60000)%60)}:${p(Math.floor(ms/1000)%60)},${p(ms%1000,3)}`; };
@@ -1188,7 +1204,7 @@ $('#shareB').onclick=async()=>{ if(!lastBlob) return; const f=new File([lastBlob
 function refreshAll(){ syncInputs(); renderLangSegs(); renderCaps(); refreshKeys(); renderTips(); renderProgress(); sizePreview(); $('#pTitle').value=S.p.name; }
 buildFontRows(); fillModels(); loadLogo(); loadFonts(); paintIcons(); $('#playB').innerHTML=svg('play',18);
 if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.PB={S,openProject,openLibrary,exportVideo,requestDraw,refreshAll,IDB,api,progressOf,get auth(){return AUTH;}};
+window.PB={S,gemini,openProject,openLibrary,exportVideo,requestDraw,refreshAll,IDB,api,progressOf,get auth(){return AUTH;}};
 boot();
 </script>
 </body>
