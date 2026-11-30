@@ -1,4 +1,4 @@
-# PB Clips: Prarthana Bhavan Reel Studio
+# PB Studio: Prarthana Bhavan reel & video studio
 
 Phone-first reel editor for the youth team: sermon shorts, fellowship and event reels, church quiz,
 fun reels and announcements. Several videos and photos per reel, built-in and team-library music,
@@ -10,7 +10,7 @@ and an admin dashboard where finished videos can be watched and downloaded.
 - `index.html` + `vendor/`: the app (runs on each phone; videos are edited on the phone).
 - `functions/api/[[path]].js`: small server on Cloudflare Pages Functions.
 - `church-key.js`: the built-in church Gemini key.
-- `music/`: 5 original background tracks made for PB Clips (free to use).
+- `music/`: 5 original background tracks made for PB Studio (free to use).
 - `sfx/`: 9 original sound effects for the quiz and fun kits.
 - `logos/`: the built-in logo bank (navy seal, teal, purple cross, sunrise Bible, gold wordmark, classic red).
 - Cloudflare D1 database `DB`: accounts, clips, progress.

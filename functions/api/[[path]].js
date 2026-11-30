@@ -1,4 +1,4 @@
-// PB Clips server: accounts (name + PIN), clip progress sync, finished video storage, team brand kit.
+// PB Studio server: accounts (name + PIN), clip progress sync, finished video storage, team brand kit.
 // Bindings needed in Cloudflare Pages > Settings > Bindings:
 //   DB    = D1 database   (accounts, clips, progress)
 //   FILES = KV namespace  (finished reel videos, kept for 60 days)

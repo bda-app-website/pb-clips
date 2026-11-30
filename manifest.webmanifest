@@ -1,12 +1,12 @@
 {
- "name": "PB Clips · Prarthana Bhavan Reel Studio",
- "short_name": "PB Clips",
+ "name": "PB Studio · Prarthana Bhavan",
+ "short_name": "PB Studio",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
  "orientation": "portrait",
- "background_color": "#0b1733",
- "theme_color": "#0b1733",
+ "background_color": "#1e1b4b",
+ "theme_color": "#1e1b4b",
  "icons": [
   {
    "src": "icon-192.png",
@@ -32,5 +32,7 @@
    "type": "image/png",
    "purpose": "maskable"
   }
- ]
+ ],
+ "id": "./",
+ "description": "Make sermon shorts, fellowship, quiz and fun reels for Prarthana Bhavan."
 }

@@ -3,8 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>PB Clips · Prarthana Bhavan Reel Studio</title>
-<meta name="theme-color" content="#120a0c">
+<title>PB Studio · Prarthana Bhavan</title>
+<meta name="theme-color" content="#1e1b4b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PB Studio">
+<meta name="application-name" content="PB Studio">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -217,9 +221,9 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
 <div id="auth" class="screen">
   <button class="ib icon corner themeB" title="Light / dark"></button>
   <div class="authcard">
-    <img src="logos/navy-gold-seal.png" alt="Prarthana Bhavan">
-    <h1>PB Clips</h1>
-    <div class="sub">Prarthana Bhavan Reel Studio</div>
+    <img src="studio-logo.png" alt="PB Studio" style="border-radius:24px">
+    <h1>PB Studio</h1>
+    <div class="sub">Prarthana Bhavan reel &amp; video studio</div>
     <div class="seg2" id="authSeg"><button data-m="in" class="on">Sign in</button><button data-m="up">New account</button></div>
     <label class="field"><span>Your name</span><input id="aName" autocomplete="username" placeholder="e.g. Joel Jacob"></label>
     <label class="field"><span>PIN (4 to 6 digits)</span><input id="aPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="••••"></label>
@@ -228,13 +232,15 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
     <div class="err" id="aErr"></div>
     <button class="btn full" id="aGo">Sign in</button>
     <div class="hint" id="aFoot" style="text-align:center;padding:12px 0 0"></div>
+    <button class="btn sec full instB" style="margin-top:10px">📲 Install PB Studio app</button>
   </div>
 </div>
 
 <!-- ============ LIBRARY ============ -->
 <div id="lib" class="screen">
   <div class="top">
-    <div class="ttl"><img src="logos/navy-gold-seal.png" alt=""><span>PB Clips</span><small id="whoami"></small></div>
+    <div class="ttl"><img src="studio-logo.png" alt="" style="border-radius:8px"><span>PB Studio</span><small id="whoami"></small></div>
+    <button class="ib instB" title="Install app">📲 Install</button>
     <button class="ib icon themeB" title="Light / dark"></button>
     <button class="ib icon setB" title="Settings"></button>
     <button class="ib" id="logoutB">Sign out</button>
@@ -412,7 +418,7 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
     <!-- MUSIC -->
     <section class="tool" id="t-music">
       <div class="card"><h3>🎵 Background music</h3><div id="musicList"></div>
-        <div class="hint">Built-in tracks are original music made for PB Clips, free to use. The admin can add more songs to the team library.</div></div>
+        <div class="hint">Built-in tracks are original music made for PB Studio, free to use. The admin can add more songs to the team library.</div></div>
       <div class="card"><h3>🎚 Music settings</h3>
         <div class="row"><label>Music volume</label><input type="range" min="0.05" max="1" step="0.05" data-k="p.music.vol"><output></output></div>
         <div class="row"><label>Lower music while people talk</label><input type="checkbox" data-k="p.music.duck"></div>
@@ -521,7 +527,22 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
       <div class="row"><label>Model</label><select data-k="g.model" id="modelSel"></select><button class="ib" id="loadModels">Load</button></div>
       <div class="row"><button class="btn sec full" id="testKey">Test captions connection</button></div>
       <div class="hint" id="keyStatus"></div>
+      <div class="row instB"><label>App</label><button class="btn sec" style="flex:1">📲 Install PB Studio on this device</button></div>
       <div class="row"><label>Theme</label><div class="seg grow" id="themeSeg"><button data-v="dark">Dark</button><button data-v="light">Light</button></div></div>
+    </div>
+  </div>
+</dialog>
+<dialog id="instD">
+  <div class="card" style="margin:0;border:0">
+    <h3>📲 Install PB Studio <span class="sp"></span><button class="ib" id="instClose">Done</button></h3>
+    <div class="dbody">
+      <div class="hint" id="instNote">Your browser did not offer the one-tap install yet. Install it like this:</div>
+      <div class="checklist">
+        <div class="ck" id="instAndroid"><span class="ckc">1</span><span><b>Android (Chrome):</b> tap the ⋮ menu at the top right, then <b>"Install app"</b> (or "Add to Home screen"), then <b>Install</b>.</span></div>
+        <div class="ck" id="instIos"><span class="ckc">2</span><span><b>iPhone (Safari):</b> tap the Share button ⬆️, scroll down, tap <b>"Add to Home Screen"</b>, then <b>Add</b>.</span></div>
+        <div class="ck" id="instDesk"><span class="ckc">3</span><span><b>Laptop (Chrome or Edge):</b> click the install icon ⊕ at the right end of the address bar, or ⋮ menu → <b>"Cast, save and share"</b> → <b>"Install page as app"</b>.</span></div>
+      </div>
+      <div class="hint">Open the app from the new <b>PB Studio</b> icon on your home screen. Your reels stay saved. If an old "PB Clips" icon is on your phone, remove it and install again to get the new name and icon.</div>
     </div>
   </div>
 </dialog>
@@ -608,9 +629,22 @@ const BUILTIN_MUSIC = [
   {id:'b:playful-fun', name:'Playful Fun', mood:'Bouncy, for fun reels', file:'music/playful-fun.m4a'},
   {id:'b:quiz-countdown', name:'Quiz Countdown', mood:'Ticking, light tension', file:'music/quiz-countdown.m4a'}];
 const BUILTIN_LOGOS = [
+  {id:'aurora-wordmark', name:'Aurora name', src:'logos/aurora-wordmark.png'},
+  {id:'aurora-wordmark-deep', name:'Aurora name (bright video)', src:'logos/aurora-wordmark-deep.png'},
+  {id:'sunset-trilingual', name:'3-language name', src:'logos/sunset-trilingual.png'},
+  {id:'sunset-trilingual-deep', name:'3-language name (bright video)', src:'logos/sunset-trilingual-deep.png'},
+  {id:'gold-script', name:'Gold script name', src:'logos/gold-script.png'},
+  {id:'gold-script-deep', name:'Gold script (bright video)', src:'logos/gold-script-deep.png'},
+  {id:'emerald-shield', name:'Emerald shield', src:'logos/emerald-shield.png'},
+  {id:'midnight-badge', name:'Midnight badge', src:'logos/midnight-badge.png'},
+  {id:'stained-glass-arch', name:'Stained glass arch', src:'logos/stained-glass-arch.png'},
+  {id:'hexagon-light', name:'Hexagon light', src:'logos/hexagon-light.png'},
+  {id:'rose-diamond', name:'Rose gold diamond', src:'logos/rose-diamond.png'},
+  {id:'rose-diamond-deep', name:'Rose diamond (bright video)', src:'logos/rose-diamond-deep.png'},
+  {id:'teal-pb', name:'Teal pb', src:'logos/teal-pb.png'},
   {id:'navy-gold-seal', name:'Navy & gold seal', src:'logos/navy-gold-seal.png'},
   {id:'teal-modern', name:'Teal modern', src:'logos/teal-modern.png'},
-  {id:'royal-purple-cross', name:'Purple cross', src:'logos/royal-purple-cross.png'},
+  {id:'royal-purple-cross', name:'Purple flame', src:'logos/royal-purple-cross.png'},
   {id:'sunrise-bible', name:'Sunrise Bible', src:'logos/sunrise-bible.png'},
   {id:'charcoal-gold-wordmark', name:'Gold wordmark', src:'logos/charcoal-gold-wordmark.png'},
   {id:'classic-red', name:'Classic red', src:'logos/classic-red.png'}];
@@ -713,7 +747,7 @@ $('#aGo').onclick=async()=>{ const name=$('#aName').value.trim(), pin=$('#aPin')
   catch(e){ $('#aErr').textContent=e.message; }
   $('#aGo').disabled=false; };
 function signOut(expired){ if(online()&&!expired) api('logout',{method:'POST'}).catch(()=>{}); AUTH=null; LS.set('pb.auth',null); showAuth(); if(expired) toast('Please sign in again.'); }
-$('#logoutB').onclick=()=>{ if(confirm('Sign out of PB Clips? Your clips stay saved on this phone.')) signOut(); };
+$('#logoutB').onclick=()=>{ if(confirm('Sign out of PB Studio? Your clips stay saved on this phone.')) signOut(); };
 async function pullBrand(){ try{ const j=await api('brand'); if(j.brand && (j.brand.ver||0)>=(S.b.ver||0)){ const local=S.b; S.b=migrateBrand(merge(deep(DEFAULT_BRAND), j.brand)); S.b.langs=local.langs||S.b.langs; LS.set('pb.brand',S.b); loadLogo(); } }catch(e){} }
 
 /* ================= library ================= */
@@ -806,7 +840,7 @@ async function openAdminClip(id){ const d=$('#adD'), body=$('#adBody'); body.inn
     $('#adDel').onclick=async()=>{ if(!confirm('Delete this reel and its video from the server?')) return; await api('projects/'+id,{method:'DELETE'}); d.close(); loadTeam(); };
   }catch(e){ body.innerHTML=`<div class="empty">⚠️ ${esc(e.message)}</div>`; } }
 $('#adClose').onclick=()=>{ $('#adVideo')?.pause(); $('#adD').close(); };
-$('#pubBrand').onclick=async()=>{ if(!confirm('Publish your current logo, church details, ending card and caption style to every youth?')) return; try{ S.b.ver=Date.now(); S.b.style=deep(S.p.style); await api('brand',{method:'PUT',body:JSON.stringify(S.b),headers:{'content-type':'application/json'}}); LS.set('pb.brand',S.b); toast('Brand kit published. The youth get it next time they open PB Clips.'); }catch(e){ toast(e.message,4000); } };
+$('#pubBrand').onclick=async()=>{ if(!confirm('Publish your current logo, church details, ending card and caption style to every youth?')) return; try{ S.b.ver=Date.now(); S.b.style=deep(S.p.style); await api('brand',{method:'PUT',body:JSON.stringify(S.b),headers:{'content-type':'application/json'}}); LS.set('pb.brand',S.b); toast('Brand kit published. The youth get it next time they open PB Studio.'); }catch(e){ toast(e.message,4000); } };
 
 /* ================= timeline model ================= */
 let LAY=[], TOTAL=0;
@@ -1557,6 +1591,16 @@ $('#shareB').onclick=async()=>{ if(!lastBlob) return; const f=new File([lastBlob
 function refreshAll(){ invalidate(); syncInputs(); renderLangSegs(); renderCaps(); refreshKeys(); renderTips(); renderProgress(); sizePreview(); renderItems(); syncFrameUI(); $('#pTitle').value=S.p.name; if(curTool==='music') renderMusic(); }
 buildFontRows(); fillModels(); loadLogo(); loadFonts(); paintIcons(); $('#playB').innerHTML=svg('play',18);
 if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* install app */
+let deferredPrompt=null; const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function updInstall(){ $$('.instB').forEach(b=>b.classList.toggle('hide',isStandalone())); }
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); deferredPrompt=e; updInstall(); });
+window.addEventListener('appinstalled',()=>{ deferredPrompt=null; updInstall(); toast('PB Studio is installed. Open it from your home screen.',5000); });
+document.addEventListener('click',async e=>{ if(!e.target.closest('.instB')) return; if(deferredPrompt){ deferredPrompt.prompt(); try{ await deferredPrompt.userChoice; }catch(_){} deferredPrompt=null; updInstall(); return; }
+  const ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua), android=/Android/.test(ua); $('#instIos').style.order=ios?-1:0; $('#instAndroid').style.order=android?-1:0; $('#instD .checklist').style.display='flex'; $('#instD .checklist').style.flexDirection='column';
+  $('#instNote').textContent = ios? 'On iPhone, apps are installed from Safari like this:' : 'Your browser did not show the one-tap install yet (it sometimes waits until you have used the site a little). Install it like this:'; $('#instD').showModal(); });
+$('#instClose').onclick=()=>$('#instD').close();
+updInstall();
 window.PB={S,gemini,openProject,openLibrary,exportVideo,requestDraw,refreshAll,IDB,api,progressOf,seek,play,pause,get P(){return P;},get LAY(){return LAY;},get auth(){return AUTH;},newProject,addMedia};
 boot();
 
