@@ -249,6 +249,7 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
     <div class="seg2 hide" id="libSeg" style="margin-bottom:12px"><button data-v="mine" class="on">My clips</button><button data-v="team">Team (admin)</button></div>
     <div id="mineV">
       <div class="newclip" id="newClipB"><div class="plus"></div><div><b>New reel</b><span>Sermon short, fellowship, quiz, fun reel or announcement. Use one or more videos and photos.</span></div></div><input type="file" id="newFile" accept="video/*,image/*" multiple hidden>
+      <div class="newclip" id="longClipB"><div class="plus" style="background:linear-gradient(135deg,#6d28d9,#db2777);font-size:22px">✂️</div><div><b>Find best clips from a long video</b><span>Upload a full sermon or programme. Gemini picks the strongest 30 to 90 second parts and makes each one a reel.</span></div></div><input type="file" id="longFile" accept="video/*" hidden>
       <div class="sect">My work zone <span id="mineCount"></span></div>
       <div class="list" id="mineList"></div>
       <div class="hint" id="storeInfo"></div>
@@ -334,6 +335,9 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
       </div>
       <div class="card"><h3>👁 What to show</h3>
         <div class="row"><span class="lb">Show parts in</span><div class="seg grow" id="showSeg"></div></div>
+        <div class="row"><span class="lb">Write in English letters</span><div class="seg grow" id="romSeg"></div></div>
+        <div class="row hide" id="romFixRow"><button class="ib" id="romFix">🔤 Make English-letter lines</button><span class="hint" id="romMsg" style="margin:0"></span></div>
+        <div class="hint">Turn on <b>Hindi</b> here for <b>Hinglish</b>: Hindi typed in English letters, like on WhatsApp (Parmeshwar aap se pyaar karta hai). Works for Kannada too.</div>
         <div class="row"><label>English line under each caption</label><input type="checkbox" data-k="p.cap.english"></div>
         <div class="row"><label>English only</label><input type="checkbox" data-k="p.cap.englishOnly"></div>
       </div>
@@ -546,6 +550,21 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
     </div>
   </div>
 </dialog>
+<dialog id="longD">
+  <div class="card" style="margin:0;border:0">
+    <h3>✂️ Find best clips <span class="sp"></span><button class="ib" id="longClose">Close</button></h3>
+    <div class="dbody">
+      <div id="longSetup">
+        <div class="row"><span class="lb">Kind of video</span><div class="seg grow" id="longType"><button data-t="sermon" class="on">Sermon</button><button data-t="fellowship">Fellowship / event</button></div></div>
+        <div class="row"><span class="lb">How many clips</span><div class="seg grow" id="longN"><button data-n="3">3</button><button data-n="4" class="on">4</button><button data-n="5">5</button><button data-n="6">6</button></div></div>
+        <div class="row"><button class="btn full" id="longPick">Choose the long video</button></div>
+        <div class="hint">Works best with videos up to about 60 minutes. Keep PB Studio open while it works: a 30 minute video takes about 2 to 4 minutes. Each clip becomes its own reel, which you can trim and edit as usual.</div>
+      </div>
+      <div id="longProg" class="hide" style="padding:6px 0 10px"><div class="hint" id="longMsg" style="margin:0 0 10px"></div><div class="prog"><div id="longBar"></div></div></div>
+      <div id="longRes" class="hide"></div>
+    </div>
+  </div>
+</dialog>
 <dialog id="newD">
   <div class="card" style="margin:0;border:0">
     <h3>New reel: what kind? <span class="sp"></span><button class="ib" id="newClose">Cancel</button></h3>
@@ -689,7 +708,7 @@ const DEFAULT_PROJECT = () => ({
   logo:{id:'', on:true, pos:'tl', x:0.15, y:0.16, size:0.17},
   look:{preset:'natural', b:1, c:1.05, s:1.08}, audio:{gain:1, fade:true},
   music:{src:'', name:'', vol:0.35, duck:true, offset:0},
-  caps:[], cap:{show:{kn:true,hi:true,en:true,mr:true,te:true,ta:true,ml:true}, english:false, englishOnly:false},
+  caps:[], cap:{show:{kn:true,hi:true,en:true,mr:true,te:true,ta:true,ml:true}, english:false, englishOnly:false, rom:{}},
   style:Object.assign({preset:'classic', y:0.64, maxW:0.86, hlColor:'#FFD60A', emColor:'#FFD60A'}, deep(STYLE_PRESETS.classic)),
   title:{text:'', dur:3.5, look:'box', size:72, always:false},
   lower:{name:'', role:'Sunday Message · Prarthana Bhavan', dur:4},
@@ -775,7 +794,8 @@ async function renderMine(){
    : '<div class="empty">No reels yet. Tap <b>New reel</b> to start.</div>';
   try{ const est=await navigator.storage?.estimate?.(); if(est) $('#storeInfo').textContent=`Media saved on this phone: ${mb(est.usage||0)} used. Delete finished reels you no longer need to free space.`; }catch(e){} }
 $('#mineList').onclick=async e=>{ const d=e.target.closest('[data-del]'); if(d){ e.stopPropagation(); if(!confirm('Delete this reel and its saved media from this phone'+(online()?' and from the team server':'')+'?')) return; await deleteProject(d.dataset.del); renderMine(); return; } const it=e.target.closest('[data-open]'); if(it) openProject(it.dataset.open); };
-async function deleteProject(id){ await IDB.del('projects',id); for(const k of await IDB.keys('files')) if(k===id||String(k).startsWith(id+':')) await IDB.del('files',k); await IDB.del('exports',id); if(online()) await api('projects/'+id,{method:'DELETE'}).catch(()=>{}); }
+async function deleteProject(id){ const rec0=await IDB.get('projects',id).catch(()=>null); const longKeys=(rec0?.data?.items||[]).map(i=>i.key).filter(k=>String(k).startsWith('long:'));
+  await IDB.del('projects',id); if(longKeys.length){ const others=await IDB.all('projects'); for(const k of longKeys) if(!others.some(r=>(r.data?.items||[]).some(i=>i.key===k))) await IDB.del('files',k).catch(()=>{}); } for(const k of await IDB.keys('files')) if(k===id||String(k).startsWith(id+':')) await IDB.del('files',k); await IDB.del('exports',id); if(online()) await api('projects/'+id,{method:'DELETE'}).catch(()=>{}); }
 // new reel: choose type, then media
 let newType='sermon';
 $('#typeCards').innerHTML=Object.entries(TYPES).map(([k,t])=>`<button data-t="${k}"><span class="em">${t.em}</span><b>${t.n}</b><span>${t.d}</span></button>`).join('');
@@ -1074,7 +1094,7 @@ function drawCaptions(ctx, t, W, H){ const x=capAt(t); lastRects.cap=null; if(!x
   else if(st.anim==='fade'){ alpha=clamp(age/0.15,0,1)*clamp(rem/0.12,0,1); }
   else if(st.anim==='slide'){ const u=ease(clamp(age/0.2,0,1)); dy=(1-u)*40*W/1080; alpha=u; }
   const hl = st.karaoke ? clamp(age/Math.max(0.2,x.e-x.s),0,0.999) : null;
-  const eo=S.p.cap.englishOnly, showEn=S.p.cap.english && !eo && c.en; const main=eo?(c.en||c.text):c.text, lang=eo?'en':c.lang; const cy=st.y*H+dy;
+  const eo=S.p.cap.englishOnly, showEn=S.p.cap.english && !eo && c.en; const main=eo?(c.en||c.text):capMain(c), lang=eo?'en':c.lang; const cy=st.y*H+dy;
   ctx.save(); if(scale!==1){ ctx.translate(W/2,cy); ctx.scale(scale,scale); ctx.translate(-W/2,-cy); }
   const r=drawTextBlock(ctx, main, lang, W/2, cy, W, {alpha, hl});
   if(r && showEn){ const f=fontFor('en'); const r2=drawTextBlock(ctx, c.en, 'en', W/2, r.y+r.h+f.size*0.62*W/1080*0.9, W, {alpha:alpha*0.95, scale:0.62, color:'#ffffff', outlineMul:0.8}); if(r2){ r.h=(r2.y+r2.h)-r.y; r.w=Math.max(r.w,r2.w); r.x=Math.min(r.x,r2.x);} }
@@ -1278,6 +1298,22 @@ async function loadFonts(){ const fams=new Set(['Baloo Tamma 2','Baloo 2','Poppi
   await Promise.all([...fams].flatMap(f=>[400,600,800].map(w=>document.fonts.load(`${w} 40px "${f}"`,'ಅಆಕ ಸ್ನೇಹಿತರು अआक मित्र Aa').catch(()=>{})))); requestDraw(); }
 
 /* ================= caption list (times shown on the reel timeline) ================= */
+const romOn=l=>!!(S.p.cap.rom&&S.p.cap.rom[l])&&l!=='en';
+const capMain=c=>(romOn(c.lang)&&c.rom)?c.rom:c.text;
+const romMissing=()=>S.p.caps.filter(c=>romOn(c.lang)&&!(c.rom||'').trim()&&(c.text||'').trim());
+function updRom(){ const n=romMissing().length; $('#romFixRow').classList.toggle('hide',!n); if(n) $('#romFix').textContent=`🔤 Make English-letter lines (${n})`; }
+async function makeRoman(){ const todo=romMissing(); if(!todo.length) return; const btn=$('#romFix'), msg=$('#romMsg'); btn.disabled=true; msg.textContent='Writing in English letters…';
+  try{ for(let i=0;i<todo.length;i+=60){ const part=todo.slice(i,i+60);
+      const prompt=`Write each subtitle line below in English (Latin) letters, the casual way people in India type on WhatsApp and Instagram: Hinglish for Hindi (for example "परमेश्वर आप से प्यार करता है" becomes "Parmeshwar aap se pyaar karta hai"), and the same easy style for Kannada and other languages (for example "ದೇವರು ನಿಮ್ಮನ್ನು ಪ್ರೀತಿಸುತ್ತಾನೆ" becomes "Devaru nimmannu preetisuttaane"). Do not translate: keep the same words, only change the letters. No accent marks or special symbols. English words stay in normal English spelling (church, Sunday, Jesus). Keep any *stars* around the same words. Use simple, common spellings that a young person can read easily.
+Lines (id, language, text):
+${part.map(c=>`${c.id} | ${LANGS[c.lang]?.n||c.lang} | ${c.text}`).join('\n')}
+Return a JSON array of {id, rom} with one item for every line.`;
+      const body={contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{temperature:0.2,responseMimeType:'application/json',responseSchema:{type:'ARRAY',items:{type:'OBJECT',properties:{id:{type:'STRING'},rom:{type:'STRING'}},required:['id','rom']}}}};
+      const arr=parseJSON(await gemini(body,{timeout:90000,onStatus:m=>msg.textContent=m}));
+      for(const x of arr||[]){ const c=capById(x.id); if(c&&x.rom) c.rom=x.rom.trim(); } }
+    capsCache=null; save(); requestDraw(); msg.textContent='';
+  }catch(err){ msg.textContent='⚠️ '+err.message; } btn.disabled=false; renderCaps(); }
+$('#romFix').onclick=()=>makeRoman();
 const capsDone=p=>!!(p.caps&&p.caps.length)&&(p.capsOk??p.caps.every(c=>c.ok));
 const langMismatch=c=>!!(c.text||'').trim()&&SCRIPT_OF[scriptOfText(c.text)]!==SCRIPT_OF[c.lang];
 function updCapsOkB(){ const b=$('#capsOkB'); if(!b) return; const has=S.p.caps.length, d=capsDone(S.p); b.classList.toggle('hide',!has); b.classList.toggle('sec',d); b.textContent=d?'✅ Captions checked (tap to undo)':'✓ Captions are correct'; }
@@ -1292,12 +1328,12 @@ The person in this audio is speaking ${L}. Write exactly what is said, in ${L}, 
 Earlier this line was written as: "${c.text}". That may be in the wrong language or misheard, so listen again carefully.
 For context only, the line before was: "${prev}" and the line after is: "${next}".
 Keep the speaker's natural spoken words. If a Bible verse is quoted, use the BSI Bible wording for Kannada and Hindi, and the NIV for English.${S.b.vocab?' Names and words that may appear (spell them like this): '+S.b.vocab:''}
-Also give "en": a short natural English meaning of the line. Return only the JSON object.`;
-    const body={contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:'audio/wav',data:wavB64(a.pcm)}}]}],generationConfig:{temperature:0.1,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{text:{type:'STRING'},en:{type:'STRING'}},required:['text','en']}}};
+Also give "en": a short natural English meaning of the line, and "rom": the same line (not translated) written in English letters the casual way people in India type on WhatsApp (Hinglish for Hindi), with no accent marks. Return only the JSON object.`;
+    const body={contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:'audio/wav',data:wavB64(a.pcm)}}]}],generationConfig:{temperature:0.1,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{text:{type:'STRING'},en:{type:'STRING'},rom:{type:'STRING'}},required:['text','en','rom']}}};
     const j=parseJSON(await gemini(body,{timeout:60000,onStatus:m=>toast(m)})); if(!j.text||!j.text.trim()) throw new Error('Gemini heard no words in this line.');
-    pushUndo(); c.text=j.text.trim(); c.en=(j.en||'').trim(); capsCache=null; renderCaps(); save(); requestDraw(); toast('Line redone in '+L+'. Play it (▶) to check.');
+    pushUndo(); c.text=j.text.trim(); c.en=(j.en||'').trim(); c.rom=(j.rom||'').trim(); capsCache=null; renderCaps(); save(); requestDraw(); toast('Line redone in '+L+'. Play it (▶) to check.');
   }catch(err){ toast('⚠️ '+err.message,5000); } btn.disabled=false; btn.textContent=old; }
-function renderCaps(){ const box=$('#caps'), all=S.p.caps; capsCache=null; const xs=capsSeq(); $('#capCount').textContent=all.length?(capsDone(S.p)?'✅ checked':`${all.length} lines, not checked yet`):''; updCapsOkB(); if(!xs.length){ box.innerHTML='<div class="hint">No captions yet. Tap "Transcribe" above, or "+ At playhead" to type your own.</div>'; return; }
+function renderCaps(){ const box=$('#caps'), all=S.p.caps; capsCache=null; const xs=capsSeq(); $('#capCount').textContent=all.length?(capsDone(S.p)?'✅ checked':`${all.length} lines, not checked yet`):''; updCapsOkB(); updRom(); if(!xs.length){ box.innerHTML='<div class="hint">No captions yet. Tap "Transcribe" above, or "+ At playhead" to type your own.</div>'; return; }
   box.innerHTML=xs.map(({c,s,e})=>`<div class="cap" data-id="${c.id}"><div class="ch">
     <button class="mini" data-cap="${c.id}" data-a="go" title="Play this line">▶</button>
     <input class="tm" data-cap="${c.id}" data-f="s" value="${s.toFixed(2)}" inputmode="decimal"><input class="tm" data-cap="${c.id}" data-f="e" value="${e.toFixed(2)}" inputmode="decimal">
@@ -1306,6 +1342,7 @@ function renderCaps(){ const box=$('#caps'), all=S.p.caps; capsCache=null; const
     <button class="mini" data-cap="${c.id}" data-a="split" title="Split at cursor">✂</button><button class="mini" data-cap="${c.id}" data-a="merge" title="Join with next">⤵</button><button class="mini" data-cap="${c.id}" data-a="del" title="Delete">🗑</button>
     </div>
     <textarea data-cap="${c.id}" data-f="text" rows="1">${esc(c.text)}</textarea>
+    ${romOn(c.lang)?`<textarea class="en" data-cap="${c.id}" data-f="rom" rows="1" placeholder="In English letters (shown in the video)">${esc(c.rom||'')}</textarea>`:''}
     ${(S.p.cap.english||S.p.cap.englishOnly)?`<textarea class="en" data-cap="${c.id}" data-f="en" rows="1" placeholder="English meaning">${esc(c.en||'')}</textarea>`:''}</div>`).join('');
   highlightCurCap(true); }
 let lastCurId=null; function highlightCurCap(force){ if(curTool!=='captions') return; const x=capAt(P.t); const id=x?.c.id||null; if(id===lastCurId&&!force) return; lastCurId=id; $$('#caps .cap').forEach(d=>d.classList.toggle('cur',d.dataset.id===id));
@@ -1323,12 +1360,15 @@ $('#caps').addEventListener('click',e=>{ const b=e.target.closest('button[data-a
   if(a==='sHere'){ if(!samePlace) return toast('Move the playhead inside this caption\'s clip first.'); c.s=Math.min(lp,c.e-0.1); }
   if(a==='eHere'){ if(!samePlace) return toast('Move the playhead inside this caption\'s clip first.'); c.e=Math.max(lp,c.s+0.1); }
   if(a==='del') cs.splice(i,1);
-  if(a==='merge'){ const xs=capsSeq(); const k=xs.findIndex(x=>x.c===c); const n=xs[k+1]?.c; if(n&&n.item===c.item){ c.text=(c.text+' '+n.text).trim(); c.en=((c.en||'')+' '+(n.en||'')).trim(); c.e=n.e; c.ok=false; cs.splice(cs.indexOf(n),1); } else toast('The next line is in another clip.'); }
-  if(a==='split'){ const ta=$(`#caps textarea[data-cap="${c.id}"][data-f="text"]`); let pos=ta.selectionStart; if(!pos||pos>=c.text.length){ const mid=Math.floor(c.text.length/2); pos=c.text.indexOf(' ',mid); if(pos<0) pos=c.text.lastIndexOf(' ',mid); } if(pos>0){ const mt=c.s+(c.e-c.s)*pos/c.text.length; cs.splice(i+1,0,{id:uid(),item:c.item,s:mt,e:c.e,lang:c.lang,text:c.text.slice(pos).trim(),en:'',ok:false}); c.text=c.text.slice(0,pos).trim(); c.e=mt; } }
+  if(a==='merge'){ const xs=capsSeq(); const k=xs.findIndex(x=>x.c===c); const n=xs[k+1]?.c; if(n&&n.item===c.item){ c.text=(c.text+' '+n.text).trim(); c.en=((c.en||'')+' '+(n.en||'')).trim(); c.rom=(c.rom&&n.rom)?(c.rom+' '+n.rom).trim():''; c.e=n.e; c.ok=false; cs.splice(cs.indexOf(n),1); } else toast('The next line is in another clip.'); }
+  if(a==='split'){ const ta=$(`#caps textarea[data-cap="${c.id}"][data-f="text"]`); let pos=ta.selectionStart; if(!pos||pos>=c.text.length){ const mid=Math.floor(c.text.length/2); pos=c.text.indexOf(' ',mid); if(pos<0) pos=c.text.lastIndexOf(' ',mid); } if(pos>0){ const mt=c.s+(c.e-c.s)*pos/c.text.length; cs.splice(i+1,0,{id:uid(),item:c.item,s:mt,e:c.e,lang:c.lang,text:c.text.slice(pos).trim(),en:'',rom:'',ok:false}); c.text=c.text.slice(0,pos).trim(); c.rom=''; c.e=mt; } }
   capsCache=null; renderCaps(); save(); requestDraw(); });
 function renderLangSegs(){ $('#langSeg').innerHTML=Object.keys(LANGS).map(l=>`<button data-l="${l}" class="${S.b.langs.includes(l)?'on':''}">${LANGS[l].n}</button>`).join('');
-  const present=[...new Set(S.p.caps.map(c=>c.lang))]; $('#showSeg').innerHTML=(present.length?present:S.b.langs).map(l=>`<button data-s="${l}" class="${S.p.cap.show[l]!==false?'on':''}">${LANGS[l]?.n||l}</button>`).join(''); }
+  const present=[...new Set(S.p.caps.map(c=>c.lang))]; if(!S.p.cap.rom) S.p.cap.rom={};
+  $('#romSeg').innerHTML=(present.length?present:S.b.langs).filter(l=>l!=='en').map(l=>`<button data-r="${l}" class="${romOn(l)?'on':''}">${l==='hi'?'Hindi (Hinglish)':(LANGS[l]?.n||l)}</button>`).join('')||'<span class="hint" style="margin:0">Only English captions</span>';
+  $('#showSeg').innerHTML=(present.length?present:S.b.langs).map(l=>`<button data-s="${l}" class="${S.p.cap.show[l]!==false?'on':''}">${LANGS[l]?.n||l}</button>`).join(''); }
 $('#langSeg').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const l=b.dataset.l, L=S.b.langs; if(L.includes(l)){ if(L.length>1) L.splice(L.indexOf(l),1); } else L.push(l); renderLangSegs(); save(); };
+$('#romSeg').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; pushUndo(); const l=b.dataset.r; if(!S.p.cap.rom) S.p.cap.rom={}; S.p.cap.rom[l]=!S.p.cap.rom[l]; capsCache=null; renderLangSegs(); renderCaps(); save(); requestDraw(); if(S.p.cap.rom[l]&&romMissing().length) makeRoman(); };
 $('#showSeg').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; pushUndo(); S.p.cap.show[b.dataset.s]=S.p.cap.show[b.dataset.s]===false; renderLangSegs(); save(); requestDraw(); };
 
 /* ================= extras tool ================= */
@@ -1398,7 +1438,9 @@ function splitLong(maxChars){ const out=[]; for(const c of S.p.caps){ const word
   const parts=[]; let cur=''; for(const w of words){ if(cur&&(cur+' '+w).length>maxChars){ parts.push(cur); cur=w; } else cur=cur?cur+' '+w:w; } if(cur) parts.push(cur);
   if(parts.length>1&&parts[parts.length-1].length<maxChars*0.35){ const l=parts.pop(); parts[parts.length-1]+=' '+l; }
   const total=parts.reduce((a,p)=>a+p.length,0); let t=c.s; const w=(c.en||'').split(/\s+/).filter(Boolean), per=Math.ceil(w.length/parts.length);
-  parts.forEach((p,i)=>{ const d=(c.e-c.s)*p.length/total; out.push({id:i?uid():c.id,item:c.item,s:t,e:t+d,lang:c.lang,text:p,en:w.slice(i*per,(i+1)*per).join(' '),ok:false}); t+=d; }); }
+  const rw=(c.rom||'').split(/\s+/).filter(Boolean), nw=words.length; let wDone=0, rDone=0;
+  parts.forEach((p,i)=>{ const d=(c.e-c.s)*p.length/total; wDone+=p.split(/\s+/).filter(Boolean).length; const rTo=i===parts.length-1?rw.length:Math.round(rw.length*wDone/nw); const rom=rw.slice(rDone,rTo).join(' '); rDone=rTo;
+    out.push({id:i?uid():c.id,item:c.item,s:t,e:t+d,lang:c.lang,text:p,en:w.slice(i*per,(i+1)*per).join(' '),rom,ok:false}); t+=d; }); }
   S.p.caps=out; capsCache=null; }
 function refreshKeys(){ const r=curR(); if(!r) return; const k=r.it.frame.keys; $('#keys').innerHTML=k.length? k.map((x,i)=>`<div class="kf"><span style="color:#ff4d6d">◆</span><span style="flex:1">clip ${r.i+1} at ${fmt(seqOfLocal(r,x.t))} · zoom ${x.z.toFixed(2)}×</span><button class="ib" data-kgo="${i}">Go</button><button class="ib" data-kdel="${i}">Delete</button></div>`).join('') : `<div class="hint">No keyframes in clip ${r.i+1}: its frame stays fixed.</div>`; }
 $('#keys').onclick=e=>{ const r=curR(); const g=e.target.dataset.kgo, d=e.target.dataset.kdel; if(g!=null) seek(seqOfLocal(r,r.it.frame.keys[g].t)); if(d!=null){ pushUndo(); const F=r.it.frame; const k=F.keys.splice(+d,1)[0]; if(!F.keys.length) Object.assign(F,{cx:k.cx,cy:k.cy,zoom:k.z}); refreshKeys(); save(); requestDraw(); } };
@@ -1487,15 +1529,16 @@ Rules:
 4. "start" and "end" are seconds from the beginning of this audio, accurate to 0.1 s, matching exactly when those words are heard. Segments are in order and do not overlap. Leave out silence, music, applause and noise.
 5. "lang": one of ${S.b.langs.join(', ')}${S.b.langs.includes('en')?'':', en'}.
 6. "en": a short natural English translation of that segment (for English segments, repeat the text).
+6b. "rom": the same segment (not translated) written in English letters the casual way people in India type on WhatsApp: Hinglish for Hindi (for example "Parmeshwar aap se pyaar karta hai"), and the same easy style for Kannada (for example "Devaru nimmannu preetisuttaane"). No accent marks. For English segments, repeat the text.
 7. When someone quotes the Bible, use the standard wording: Kannada and Hindi from the BSI Bible, English from the NIV.
 ${S.b.vocab?'8. Names and words that may appear (spell them like this): '+S.b.vocab:''}
 Return only the JSON array.`;
     const body={contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:'audio/wav',data:wavB64(pcm)}}]}],
-      generationConfig:{temperature:0.2,responseMimeType:'application/json',responseSchema:{type:'ARRAY',items:{type:'OBJECT',properties:{start:{type:'NUMBER'},end:{type:'NUMBER'},lang:{type:'STRING'},text:{type:'STRING'},en:{type:'STRING'}},required:['start','end','lang','text','en']}}}};
+      generationConfig:{temperature:0.2,responseMimeType:'application/json',responseSchema:{type:'ARRAY',items:{type:'OBJECT',properties:{start:{type:'NUMBER'},end:{type:'NUMBER'},lang:{type:'STRING'},text:{type:'STRING'},en:{type:'STRING'},rom:{type:'STRING'}},required:['start','end','lang','text','en','rom']}}}};
     const arr=parseJSON(await gemini(body,{onStatus:m=>st.textContent='2/3 '+m})); if(!Array.isArray(arr)||!arr.length) throw new Error('No speech found');
     st.textContent='3/3 Lining up the timings…'; pushUndo();
     S.p.caps=arr.filter(x=>x.text&&x.text.trim()).map(x=>{ const s=+x.start, e=+x.end; const sg=segs.find(g=>s>=g.at&&s<g.at+g.len)||segs[segs.length-1]; const it=sg.r.it; const ls=it.in+(s-sg.at), le=Math.min(it.out,it.in+(e-sg.at));
-      return {id:uid(),item:it.id,s:clamp(ls,it.in,it.out),e:clamp(le,it.in,it.out),lang:LANGS[x.lang]?x.lang:scriptOfText(x.text),text:x.text.trim(),en:(x.en||'').trim(),ok:false}; }).filter(c=>c.e>c.s);
+      return {id:uid(),item:it.id,s:clamp(ls,it.in,it.out),e:clamp(le,it.in,it.out),lang:LANGS[x.lang]?x.lang:scriptOfText(x.text),text:x.text.trim(),en:(x.en||'').trim(),rom:(x.rom||'').trim(),ok:false}; }).filter(c=>c.e>c.s);
     S.p.capsOk=false; splitLong(40); snapToPauses(); renderLangSegs(); renderCaps(); save(); requestDraw(); renderTips();
     st.textContent=`Done: ${S.p.caps.length} lines. Play the reel, fix any words, then tap "Captions are correct" at the bottom.`;
   }catch(err){ st.textContent='⚠️ '+err.message; console.error(err); }
@@ -1519,7 +1562,7 @@ $('#testKey').onclick=async()=>{ $('#keyStatus').textContent='Testing…'; try{ 
 
 /* SRT */
 function toSRT(){ const ts=t=>{ const ms=Math.round(Math.max(0,t)*1000); const p=(n,l=2)=>String(n).padStart(l,'0'); return `${p(Math.floor(ms/3600000))}:${p(Math.floor(ms/60000)%60)}:${p(Math.floor(ms/1000)%60)},${p(ms%1000,3)}`; };
-  return visibleCaps().map((x,i)=>`${i+1}\n${ts(x.s)} --> ${ts(x.e)}\n${x.c.text.replace(/\*/g,'')}${S.p.cap.english&&x.c.en?'\n'+x.c.en:''}\n`).join('\n'); }
+  return visibleCaps().map((x,i)=>`${i+1}\n${ts(x.s)} --> ${ts(x.e)}\n${capMain(x.c).replace(/\*/g,'')}${S.p.cap.english&&x.c.en?'\n'+x.c.en:''}\n`).join('\n'); }
 $('#srtIn').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; const txt=await f.text(); const P_=s=>{ const m=s.trim().match(/(\d+):(\d+):(\d+)[,.](\d+)/); return m?(+m[1])*3600+(+m[2])*60+(+m[3])+(+m[4])/1000:0; };
   pushUndo(); S.p.caps=txt.replace(/\r/g,'').split(/\n\n+/).map(b=>{ const L=b.trim().split('\n'); const i=L.findIndex(l=>l.includes('-->')); if(i<0) return null; const [a,z]=L[i].split('-->'); const text=L.slice(i+1).join(' ').trim(); const s=P_(a), en=P_(z); const r=at(s); if(!r) return null; return {id:uid(),item:r.it.id,s:localOf(r,s),e:localOf(r,Math.min(en,r.end)),lang:scriptOfText(text),text,en:'',ok:false}; }).filter(Boolean);
   capsCache=null; renderLangSegs(); renderCaps(); save(); requestDraw(); e.target.value=''; toast(S.p.caps.length+' captions imported.'); };
@@ -1627,7 +1670,97 @@ document.addEventListener('click',async e=>{ if(!e.target.closest('.instB')) ret
   $('#instNote').textContent = ios? 'On iPhone, apps are installed from Safari like this:' : 'Your browser did not show the one-tap install yet (it sometimes waits until you have used the site a little). Install it like this:'; $('#instD').showModal(); });
 $('#instClose').onclick=()=>$('#instD').close();
 updInstall();
-window.PB={S,gemini,openProject,openLibrary,exportVideo,requestDraw,refreshAll,IDB,api,progressOf,seek,play,pause,get P(){return P;},get LAY(){return LAY;},get auth(){return AUTH;},newProject,addMedia};
+/* ================= find best clips in a long video ================= */
+let longType='sermon', longN=4, longCtx=null;
+const fmtMS=t=>{ t=Math.max(0,Math.round(t)); const h=Math.floor(t/3600), m=Math.floor(t%3600/60), x=t%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0'); };
+const tsec=v=>{ if(typeof v==='number') return v; const p=String(v||'').trim().split(':').map(Number); if(p.some(isNaN)||!p.length) return NaN; return p.reduce((a,x)=>a*60+x,0); };
+function longStep(msg,pct){ $('#longMsg').textContent=msg; if(pct!=null) $('#longBar').style.width=Math.round(pct*100)+'%'; }
+function longReset(){ $('#longSetup').classList.remove('hide'); $('#longProg').classList.add('hide'); $('#longRes').classList.add('hide'); $('#longRes').innerHTML=''; longStep('',0); }
+async function longDiscard(){ const c=longCtx; if(c&&c.key&&!c.done){ await IDB.del('files',c.key).catch(()=>{}); } if(c?.url) URL.revokeObjectURL(c.url); longCtx=null; }
+$('#longClipB').onclick=()=>{ longReset(); $('#longD').showModal(); };
+$('#longClose').onclick=async()=>{ if(longCtx?.busy){ if(!confirm('Stop finding clips?')) return; longCtx.cancel=true; } $('#longPrev')?.pause(); await longDiscard(); $('#longD').close(); };
+$('#longType').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; longType=b.dataset.t; $$('#longType button').forEach(x=>x.classList.toggle('on',x===b)); };
+$('#longN').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; longN=+b.dataset.n; $$('#longN button').forEach(x=>x.classList.toggle('on',x===b)); };
+$('#longPick').onclick=()=>$('#longFile').click();
+$('#longFile').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) findBestClips(f); };
+async function findBestClips(f){ await longDiscard(); const ctx=longCtx={busy:true,cancel:false};
+  $('#longSetup').classList.add('hide'); $('#longRes').classList.add('hide'); $('#longProg').classList.remove('hide');
+  try{ longStep('Checking the video…',0.02); const pr=await probeVideo(f); if(!pr) throw new Error('This phone cannot open this video.');
+    if(pr.dur<75) throw new Error('This video is shorter than about a minute. Use "New reel" for short videos.');
+    if(pr.dur>2.5*3600) throw new Error('This video is longer than 2.5 hours. Please use a shorter recording.');
+    longStep('Saving the video on this phone. A big video can take a minute…',0.04); try{ await navigator.storage?.persist?.(); }catch(e){}
+    const key='long:'+uid(); try{ await IDB.put('files',f,key); }catch(e){ throw new Error('Not enough space on this phone for this video. Free up some space and try again.'); }
+    Object.assign(ctx,{key,file:f,pr});
+    const au=await longAudio(f,pr.dur,ctx); if(ctx.cancel) return;
+    longStep(`Gemini is listening to all ${Math.round(pr.dur/60)} minutes and picking the best parts. This takes 1 to 3 minutes…`,0.78);
+    const picks=await askPicks(au,pr.dur,m=>longStep(m,0.82)); if(ctx.cancel) return;
+    ctx.picks=picks.map(p=>snapPick(p,au.env,pr.dur)).filter(Boolean).sort((a,b)=>a.s-b.s);
+    if(!ctx.picks.length) throw new Error('Gemini could not find clear parts in this video. Try again, or use a recording with clearer sound.');
+    longStep('',1); $('#longProg').classList.add('hide'); showPicks(ctx);
+  }catch(err){ if(!ctx.cancel){ longStep('⚠️ '+err.message,0); $('#longSetup').classList.remove('hide'); console.error(err); await longDiscard(); } }
+  ctx.busy=false; }
+async function longAudio(f,dur,ctx){ const input=new MB.Input({source:new MB.BlobSource(f),formats:MB.ALL_FORMATS}); const at=await input.getPrimaryAudioTrack(); if(!at) throw new Error('This video has no sound.');
+  const SR=16000; let codec='opus';
+  if(!(await MB.canEncodeAudio('opus',{numberOfChannels:1,sampleRate:SR}).catch(()=>false))){ codec='aac'; if(!(await MB.canEncodeAudio('aac',{numberOfChannels:1,sampleRate:SR}).catch(()=>false))){ const m=await import('./vendor/mediabunny-aac-encoder.min.mjs'); m.registerAacEncoder(); } }
+  const bitrate=Math.max(12000,Math.min(32000,Math.floor(13e6*8/dur/1000)*1000));
+  const target=new MB.BufferTarget(); const out=new MB.Output({format:codec==='opus'?new MB.OggOutputFormat():new MB.AdtsOutputFormat(),target});
+  const src=new MB.AudioSampleSource({codec,bitrate}); out.addAudioTrack(src); await out.start();
+  const env=new Float32Array(Math.ceil(dur*100)+200); let envI=-1, envAcc=0, envN=0, pos=0, outT=-1, lastUi=0;
+  for await(const wb of new MB.AudioBufferSink(at).buffers()){ if(ctx.cancel){ await out.cancel().catch(()=>{}); return null; }
+    const b=wb.buffer, sr=b.sampleRate, ch=b.numberOfChannels, n=b.length; if(outT<0){ outT=Math.max(0,wb.timestamp); envI=Math.round(outT*100); }
+    const mono=new Float32Array(n); for(let c=0;c<ch;c++){ const d=b.getChannelData(c); for(let i=0;i<n;i++) mono[i]+=d[i]/ch; }
+    const step=sr/SR, o=new Float32Array(Math.ceil(n/step)+2); let k=0;
+    while(pos<n){ const a=Math.floor(pos), z=Math.max(a+1,Math.min(n,Math.floor(pos+step))); let sm=0; for(let i=a;i<z;i++) sm+=mono[i]; o[k++]=sm/(z-a); pos+=step; } pos-=n;
+    for(let i=0;i<k;i++){ envAcc+=o[i]*o[i]; if(++envN===160){ if(envI<env.length) env[envI++]=Math.sqrt(envAcc/160); envAcc=0; envN=0; } }
+    if(k){ const smp=new MB.AudioSample({data:o.slice(0,k),format:'f32',numberOfChannels:1,sampleRate:SR,timestamp:outT}); await src.add(smp); smp.close(); outT+=k/SR; }
+    const now=performance.now(); if(now-lastUi>300){ lastUi=now; longStep(`Reading the sound… ${Math.min(100,Math.round(outT/dur*100))}%`,0.08+0.66*Math.min(1,outT/dur)); } }
+  src.close(); await out.finalize(); const bytes=new Uint8Array(target.buffer);
+  if(bytes.length>14.5e6) throw new Error('This video is too long to check in one go. Please use a recording under about 2 hours.');
+  let bin=''; for(let i=0;i<bytes.length;i+=0x8000) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+  return {data:btoa(bin),mime:codec==='opus'?'audio/ogg':'audio/aac',env:env.subarray(0,Math.max(0,envI)),size:bytes.length}; }
+async function askPicks(au,dur,say){ const T=TYPES[longType]||TYPES.sermon;
+  const prompt=`You are a skilled video editor for Prarthana Bhavan, a church in Belagavi, Karnataka, India. You make short vertical reels for Instagram and YouTube Shorts. This audio is a full ${T.n.toLowerCase()} recording, ${Math.round(dur/60)} minutes long: ${T.ctx}
+Pick the ${longN} strongest moments that each work as a standalone reel of 30 to 90 seconds.
+A strong moment is one clear and complete thought: a powerful point, a short story or testimony, a Bible verse explained, an encouraging or challenging word, or a heartfelt call to faith. It must make sense on its own without the rest of the recording, and should grab attention in the first 3 seconds.
+Rules:
+1. Each clip starts at the beginning of a sentence and ends after a complete sentence. Never cut mid-word or mid-thought.
+2. ${longType==='sermon'?'The preaching is in Kannada with a Hindi translation alongside. Always end after the Hindi translation of the last sentence, so the translator is not cut off.':'Never cut someone off in the middle of what they are saying.'}
+3. Each clip is 30 to 90 seconds long (best 45 to 75). Clips must not overlap. Skip announcements, offerings, song lyrics, long prayer lists, silence and noise.
+4. Spread the picks across the recording when the strength is similar.
+For each clip give: "start" and "end" as timestamps from the beginning of this audio in the form "MM:SS" (or "H:MM:SS" after one hour), accurate to the second; "title": a short English name for the clip (at most 6 words); "hook": a short on-screen hook title in Kannada script (at most 6 words); "why": one short English sentence on why it is strong.
+Order the clips from strongest to weakest. Return only the JSON array.`;
+  const body={contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:au.mime,data:au.data}}]}],generationConfig:{temperature:0.3,responseMimeType:'application/json',responseSchema:{type:'ARRAY',items:{type:'OBJECT',properties:{start:{type:'STRING'},end:{type:'STRING'},title:{type:'STRING'},hook:{type:'STRING'},why:{type:'STRING'}},required:['start','end','title','hook','why']}}}};
+  const arr=parseJSON(await gemini(body,{timeout:300000,onStatus:say}));
+  return (Array.isArray(arr)?arr:[]).map((x,i)=>({s:tsec(x.start),e:tsec(x.end),title:(x.title||'').trim(),hook:(x.hook||'').trim(),why:(x.why||'').trim(),rank:i+1})).filter(p=>isFinite(p.s)&&isFinite(p.e)&&p.e>p.s); }
+function quietNear(env,t,back,fwd){ const W=25; if(env.length<W+2) return t; let mean=0; for(let i=0;i<env.length;i+=7) mean+=env[i]; mean=mean/Math.ceil(env.length/7)||1e-4;
+  const c=Math.round(t*100), a=Math.max(0,Math.round((t-back)*100)), z=Math.min(env.length-W,Math.round((t+fwd)*100)); let best=t, bv=Infinity;
+  for(let i=a;i<=z;i++){ let sm=0; for(let j=0;j<W;j++) sm+=env[i+j]; const v=sm+Math.abs(i+W/2-c)*mean*W*0.0012; if(v<bv){ bv=v; best=(i+W/2)/100; } } return best; }
+function snapPick(p,env,dur){ let s=clamp(p.s,0,dur), e=clamp(p.e,0,dur); if(e-s<15) return null; if(e-s>100) e=s+90;
+  s=quietNear(env,s,1.5,1.0); e=quietNear(env,e,1.0,2.0); s=clamp(s,0,dur); e=clamp(e,s+15,dur); return {...p,s,e}; }
+function showPicks(ctx){ const box=$('#longRes'); ctx.url=URL.createObjectURL(ctx.file);
+  box.innerHTML=`<div class="hint" style="margin:0 0 8px">Gemini found ${ctx.picks.length} strong parts. Tap ▶ to watch one, untick any you do not want, then make the reels.</div>
+  <video id="longPrev" playsinline controls style="width:100%;max-height:220px;border-radius:12px;background:#000;margin-bottom:8px" src="${ctx.url}"></video>
+  ${ctx.picks.map((p,k)=>`<label class="sug" style="align-items:flex-start;gap:10px;cursor:pointer"><input type="checkbox" data-pk="${k}" checked style="margin-top:4px"><div style="flex:1;min-width:0"><b>${esc(p.title||'Clip '+(k+1))}</b><div style="font-size:12px;color:var(--mut)">${fmtMS(p.s)} to ${fmtMS(p.e)} · ${Math.round(p.e-p.s)} s${p.rank===1?' · ⭐ strongest':''}</div>${p.hook?`<div style="font-size:13px;margin-top:2px">${esc(p.hook)}</div>`:''}<div style="font-size:12px;color:var(--mut);margin-top:2px">${esc(p.why)}</div></div><button class="ib icon" data-lp="${k}" title="Watch">▶</button></label>`).join('')}
+  <button class="btn full" id="longMake" style="margin-top:10px">Make ${ctx.picks.length} reels</button>`;
+  box.classList.remove('hide'); const v=$('#longPrev'); let stopAt=0; v.ontimeupdate=()=>{ if(stopAt&&v.currentTime>=stopAt){ v.pause(); stopAt=0; } };
+  box.onclick=e=>{ const b=e.target.closest('[data-lp]'); if(b){ e.preventDefault(); const p=ctx.picks[+b.dataset.lp]; v.currentTime=p.s; stopAt=p.e; v.play().catch(()=>{}); } };
+  box.onchange=()=>{ const n=$$('#longRes input[data-pk]').filter(x=>x.checked).length; $('#longMake').textContent=n?`Make ${n} reel${n>1?'s':''}`:'Tick at least one clip'; $('#longMake').disabled=!n; };
+  $('#longMake').onclick=()=>makeLongReels(ctx); }
+function thumbAt(blob,t){ return new Promise(res=>{ const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.preload='auto'; const u=URL.createObjectURL(blob); let done=false; const fin=x=>{ if(done) return; done=true; URL.revokeObjectURL(u); res(x); };
+  v.onloadedmetadata=()=>{ v.currentTime=Math.min(t,(v.duration||t)-0.1); }; v.onerror=()=>fin(''); setTimeout(()=>fin(''),8000);
+  v.onseeked=()=>{ try{ const c=document.createElement('canvas'); const s=64/Math.max(v.videoWidth,v.videoHeight); c.width=Math.round(v.videoWidth*s); c.height=Math.round(v.videoHeight*s); c.getContext('2d').drawImage(v,0,0,c.width,c.height); fin(c.toDataURL('image/jpeg',0.7)); }catch(e){ fin(''); } }; v.src=u; }); }
+async function makeLongReels(ctx){ const sel=$$('#longRes input[data-pk]').filter(x=>x.checked).map(x=>ctx.picks[+x.dataset.pk]); if(!sel.length) return; const btn=$('#longMake'); btn.disabled=true; $('#longPrev').pause();
+  try{ for(const [i,pk] of sel.entries()){ btn.textContent=`Making reel ${i+1} of ${sel.length}…`;
+      const p=DEFAULT_PROJECT(); p.id=uid()+uid().slice(0,4); p.createdAt=Date.now()+i; p.logo={id:S.b.logoId,on:S.b.logoOn,pos:S.b.logoPos,x:0.15,y:0.16,size:S.b.logoSize}; const kit=S.b.style; if(kit) p.style=merge(p.style,deep(kit)); applyType(p,longType,true);
+      const thumb=await thumbAt(ctx.file,pk.s+1);
+      p.items=[{id:uid(),kind:'video',key:ctx.key,fname:ctx.file.name,fsize:ctx.file.size,srcDur:ctx.pr.dur,w:ctx.pr.w,h:ctx.pr.h,in:pk.s,out:pk.e,dur:0,kb:false,frame:defFrame(),vol:1,speed:1,thumb}];
+      p.name=(pk.title||('Clip '+(i+1))).slice(0,60); if(pk.hook) p.title.text=pk.hook; p.fileName=ctx.file.name; p.fileSize=ctx.file.size; p.longSrc={file:ctx.file.name,s:pk.s,e:pk.e};
+      await IDB.put('projects',{id:p.id,owner:owner(),data:p,progress:progressOf(p),thumb});
+      if(online()) await api('projects/'+p.id,{method:'PUT',json:{title:p.name,file_name:ctx.file.name,duration:pk.e-pk.s,progress:progressOf(p),status:'editing',steps:Object.fromEntries(stepsOf(p).map(s=>[s.k,s.done])),thumb,data:p}}).catch(()=>{}); }
+    ctx.done=true; if(ctx.url) URL.revokeObjectURL(ctx.url); longCtx=null; $('#longD').close(); $('#longRes').innerHTML=''; toast(`${sel.length} reels added to your work zone. Open each one to caption and edit.`,6000); openLibrary();
+  }catch(err){ toast('⚠️ '+err.message,6000); btn.disabled=false; btn.textContent='Try again'; } }
+
+window.PB={S,deleteProject,gemini,openProject,openLibrary,exportVideo,requestDraw,refreshAll,IDB,api,progressOf,seek,play,pause,get P(){return P;},get LAY(){return LAY;},get auth(){return AUTH;},newProject,addMedia};
 boot();
 
 </script>
