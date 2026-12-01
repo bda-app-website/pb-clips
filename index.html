@@ -1457,11 +1457,17 @@ $('#logoIn').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; i
 /* ================= audio: extraction, mixing ================= */
 const inputs=new Map(); const inputFor=key=>{ if(!inputs.has(key)) inputs.set(key,new MB.Input({source:new MB.BlobSource(blobs.get(key)),formats:MB.ALL_FORMATS})); return inputs.get(key); };
 // returns item audio between in and out, resampled to SR; mono:true gives one channel (and stores a speech-energy map)
-async function itemAudio(it, SR, mono, speed=1){ const at=await inputFor(it.key).getPrimaryAudioTrack(); if(!at) return null; const sink=new MB.AudioBufferSink(at);
+async function clipPcmWC(it){ const at=await inputFor(it.key).getPrimaryAudioTrack(); if(!at) return null; const sink=new MB.AudioBufferSink(at);
   let sr=48000, ch=2; const L=[], R=[]; let total=0; const need=()=>Math.round((it.out-it.in)*sr);
   for await(const wb of sink.buffers(it.in,it.out)){ const b=wb.buffer; sr=b.sampleRate; ch=b.numberOfChannels; let st=0; if(!total&&wb.timestamp<it.in) st=Math.min(b.length,Math.round((it.in-wb.timestamp)*sr)); let en=b.length; const left=need()-total; if(en-st>left) en=st+Math.max(0,left); if(en<=st) continue;
     const l=b.getChannelData(0).slice(st,en), r=ch>1?b.getChannelData(1).slice(st,en):l; L.push(l); R.push(r); total+=en-st; if(total>=need()) break; }
-  if(!total) return null; const cat=a=>{ const o=new Float32Array(total); let p=0; for(const x of a){ o.set(x,p); p+=x.length; } return o; }; const l=cat(L), r=cat(R);
+  if(!total) return null; const cat=a=>{ const o=new Float32Array(total); let p=0; for(const x of a){ o.set(x,p); p+=x.length; } return o; }; return {l:cat(L),r:cat(R),sr,total}; }
+const safeInfos=new Map();
+async function clipPcmSafe(it){ const sr=48000; let info=safeInfos.get(it.key); if(!info){ info=await audioInfo(blobs.get(it.key)).catch(()=>null); if(!info) return null; safeInfos.set(it.key,info); }
+  const pcm=await decodeRange({info},it.in,it.out,sr); if(!pcm||!pcm.length) return null; return {l:pcm,r:pcm,sr,total:pcm.length}; }
+async function itemAudio(it, SR, mono, speed=1){ let got=null;
+  try{ got=await clipPcmWC(it); }catch(e){ console.warn('clip sound: phone decoder failed, using backup',e&&e.message); got=null; if(!(await inputFor(it.key).getPrimaryAudioTrack().catch(()=>null))) return null; got=await clipPcmSafe(it); }
+  if(!got) return null; const {l,r,sr,total}=got;
   const n=Math.max(1,Math.ceil(total*SR/sr/speed)); const oc=new OfflineAudioContext(mono?1:2,n,SR); const ab=oc.createBuffer(2,total,sr); ab.copyToChannel(l,0); ab.copyToChannel(r,1); const s=oc.createBufferSource(); s.buffer=ab; s.playbackRate.value=speed; s.connect(oc.destination); s.start(); const out=await oc.startRendering();
   if(mono){ const pcm=out.getChannelData(0); const hop=Math.round(SR/100), env=new Float32Array(Math.floor(pcm.length/hop)); for(let i=0;i<env.length;i++){ let q=0; for(let j=0;j<hop;j++){ const v=pcm[i*hop+j]; q+=v*v; } env[i]=Math.sqrt(q/hop); } energyMap[it.id]={env,in:it.in}; return {pcm}; }
   return {L:out.getChannelData(0),R:out.getChannelData(1)}; }
@@ -1602,7 +1608,9 @@ let cancelExp=false, lastBlob=null;
 function resetExportUI(){ $('#expProgRow').classList.add('hide'); $('#expDone').classList.add('hide'); $('#sendRow').classList.add('hide'); $('#sendMsg').textContent=''; $('#expMsg').textContent=''; $('#sugOut').className='hint'; $('#sugOut').textContent='After captions are done, Gemini suggests hook titles, a post description and hashtags.'; lastBlob=null;
   IDB.get('exports',S.p.id).then(b=>{ if(b&&S.p.exported.at){ lastBlob=b; $('#expDone').classList.remove('hide'); $('#expSize').textContent=`Exported ${ago(S.p.exported.at)} · ${mb(b.size)}`; if(online()) showSend(S.p.exported.sent?'✅ Sent to admin.':'Not sent to admin yet.', S.p.exported.sent?100:0, !S.p.exported.sent); } }).catch(()=>{}); }
 $('#expCancel').onclick=()=>{ cancelExp=true; };
-$('#expB').onclick=()=>exportVideo().catch(err=>{ console.error(err); $('#expMsg').textContent='⚠️ Export failed: '+err.message; $('#expB').disabled=false; });
+$('#expB').onclick=()=>exportVideo().catch(async err=>{ console.error(err);
+  if(/decod|encod/i.test(err.message||'')&&!window.__aacWasm){ $('#expMsg').textContent='The phone\'s sound encoder had a problem. Trying again with the backup encoder…'; try{ await useWasmAac(); await exportVideo(); return; }catch(e2){ err=e2; console.error(e2); } }
+  $('#expMsg').textContent='⚠️ Export failed: '+err.message; $('#expB').disabled=false; });
 async function exportVideo(){
   if(!LAY.length) return; cancelExp=false; $('#expB').disabled=true; $('#expDone').classList.add('hide'); $('#sendRow').classList.add('hide'); $('#expProgRow').classList.remove('hide'); $('#expCancel').classList.remove('hide'); const msg=$('#expMsg'), bar=$('#expBar'); msg.textContent='Preparing…'; bar.style.width='0%';
   pause(); await loadFonts(); let wake=null; try{ wake=await navigator.wakeLock?.request('screen'); }catch(e){}
@@ -1614,7 +1622,7 @@ async function exportVideo(){
   const vcodec=await MB.getFirstEncodableVideoCodec(['avc','hevc','vp9','av1'],{width:W,height:H}); if(!vcodec) throw new Error('This browser cannot make video. Please use Google Chrome.');
   const output=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:'in-memory'}),target:new MB.BufferTarget()});
   const vsrc=new MB.CanvasSource(canvas,{codec:vcodec,bitrate:(W*H>=1920*1080*0.9?9e6:5e6),keyFrameInterval:2}); output.addVideoTrack(vsrc,{frameRate:fps});
-  let asrc=null; if(mix){ if(!(await MB.canEncodeAudio('aac',{numberOfChannels:2,sampleRate:SR}))){ msg.textContent='Loading audio encoder…'; const m=await import('./vendor/mediabunny-aac-encoder.min.mjs'); m.registerAacEncoder(); } asrc=new MB.AudioBufferSource({codec:'aac',bitrate:192e3}); output.addAudioTrack(asrc); }
+  let asrc=null; if(mix){ if(!(await MB.canEncodeAudio('aac',{numberOfChannels:2,sampleRate:SR}))){ msg.textContent='Loading audio encoder…'; await useWasmAac(); } asrc=new MB.AudioBufferSource({codec:'aac',bitrate:192e3}); output.addAudioTrack(asrc); }
   await output.start();
   const rotC=document.createElement('canvas'), rotX=rotC.getContext('2d'); const lastFrame=document.createElement('canvas'); lastFrame.width=W; lastFrame.height=H; const started=performance.now();
   const showProg=(f,label)=>{ const fr=f/total, el=(performance.now()-started)/1000; bar.style.width=(fr*100).toFixed(1)+'%'; msg.textContent=`${label}… ${Math.round(fr*100)}%${fr>0.03?` · about ${fmt(el/fr-el,0)} left`:''}`; };
@@ -1691,57 +1699,134 @@ async function findBestClips(f){ await longDiscard(); const ctx=longCtx={busy:tr
     longStep('Saving the video on this phone. A big video can take a minute…',0.04); try{ await navigator.storage?.persist?.(); }catch(e){}
     const key='long:'+uid(); try{ await IDB.put('files',f,key); }catch(e){ throw new Error('Not enough space on this phone for this video. Free up some space and try again.'); }
     Object.assign(ctx,{key,file:f,pr});
-    const au=await longAudio(f,pr.dur,ctx); if(ctx.cancel) return;
-    longStep(`Gemini is listening to all ${Math.round(pr.dur/60)} minutes and picking the best parts. This takes 1 to 3 minutes…`,0.78);
-    const picks=await askPicks(au,pr.dur,m=>longStep(m,0.82)); if(ctx.cancel) return;
-    ctx.picks=picks.map(p=>snapPick(p,au.env,pr.dur)).filter(Boolean).sort((a,b)=>a.s-b.s);
-    if(!ctx.picks.length) throw new Error('Gemini could not find clear parts in this video. Try again, or use a recording with clearer sound.');
+    const au=await longAudio(f,pr.dur,ctx); if(ctx.cancel||!au) return; ctx.env=au.env;
+    longStep(`Step 2 of 3: Gemini is listening to all ${Math.round(pr.dur/60)} minutes and judging which parts would get the most views. This takes 1 to 3 minutes…`,0.62);
+    let cands=(await askPicks(au,pr.dur,m=>longStep(m,0.64))).map(p=>snapPick(p,au.env,pr.dur)).filter(Boolean); if(ctx.cancel) return;
+    if(!cands.length) throw new Error('Gemini could not find clear parts in this video. Try again, or use a recording with clearer sound.');
+    cands.sort((a,b)=>b.score-a.score); cands=dropOverlaps(cands); const toCheck=cands.slice(0,longN+2);
+    let done=0; longStep(`Step 3 of 3: checking that each clip starts and ends on full sentences${longType==='sermon'?' and finishes after the Hindi':''} (0 of ${toCheck.length})…`,0.7);
+    const checked=await pool(toCheck,2,async pk=>{ let r=pk; try{ r=await refinePick(ctx,pk); }catch(e){ console.warn('refine failed',e); r={...pk,checked:false,note:'Could not double-check this one.'}; } done++; longStep(`Step 3 of 3: checking that each clip starts and ends on full sentences${longType==='sermon'?' and finishes after the Hindi':''} (${done} of ${toCheck.length})…`,0.7+0.28*done/toCheck.length); return r; });
+    if(ctx.cancel) return;
+    ctx.picks=dropOverlaps(checked.filter(Boolean).sort((a,b)=>(b.score+(b.ok?1:0))-(a.score+(a.ok?1:0)))).map((p,i)=>({...p,pre:i<longN})).sort((a,b)=>a.s-b.s);
     longStep('',1); $('#longProg').classList.add('hide'); showPicks(ctx);
   }catch(err){ if(!ctx.cancel){ longStep('⚠️ '+err.message,0); $('#longSetup').classList.remove('hide'); console.error(err); await longDiscard(); } }
   ctx.busy=false; }
-async function longAudio(f,dur,ctx){ const input=new MB.Input({source:new MB.BlobSource(f),formats:MB.ALL_FORMATS}); const at=await input.getPrimaryAudioTrack(); if(!at) throw new Error('This video has no sound.');
-  const SR=16000; let codec='opus';
-  if(!(await MB.canEncodeAudio('opus',{numberOfChannels:1,sampleRate:SR}).catch(()=>false))){ codec='aac'; if(!(await MB.canEncodeAudio('aac',{numberOfChannels:1,sampleRate:SR}).catch(()=>false))){ const m=await import('./vendor/mediabunny-aac-encoder.min.mjs'); m.registerAacEncoder(); } }
+/* --- reading the sound of a long video, section by section --- */
+const LONG_SR=16000;
+function monoOf(ab){ const n=ab.length, ch=ab.numberOfChannels, m=new Float32Array(n); for(let c=0;c<ch;c++){ const d=ab.getChannelData(c); for(let i=0;i<n;i++) m[i]+=d[i]/ch; } return m; }
+async function resampleTo(pcm,from,to){ if(from===to) return pcm; const n=Math.max(1,Math.ceil(pcm.length*to/from)); const oc=new OfflineAudioContext(1,n,to); const b=oc.createBuffer(1,pcm.length,from); b.copyToChannel(pcm,0); const s=oc.createBufferSource(); s.buffer=b; s.connect(oc.destination); s.start(); return (await oc.startRendering()).getChannelData(0); }
+async function decWA(pkts,info,SR){ const t0=pkts[0].timestamp, target=new MB.BufferTarget(); const out=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:'in-memory'}),target}); const src=new MB.EncodedAudioPacketSource(info.codec); out.addAudioTrack(src); await out.start();
+  for(let i=0;i<pkts.length;i++){ const p=pkts[i]; await src.add(p.clone({timestamp:Math.max(0,p.timestamp-t0)}), i===0&&info.cfg?{decoderConfig:info.cfg}:undefined); }
+  src.close(); await out.finalize(); const last=pkts[pkts.length-1]; const n=Math.ceil((last.timestamp+last.duration-t0)*SR)+SR;
+  return monoOf(await new OfflineAudioContext(1,n,SR).decodeAudioData(target.buffer)); }
+function decWC(pkts,info,SR){ return new Promise((res,rej)=>{ if(!info.cfg||typeof AudioDecoder==='undefined') return rej(new Error('no decoder')); const bufs=[]; let sr=info.cfg.sampleRate||48000;
+  const dec=new AudioDecoder({output:ad=>{ try{ sr=ad.sampleRate; const n=ad.numberOfFrames, ch=ad.numberOfChannels, m=new Float32Array(n), tmp=new Float32Array(n); for(let c=0;c<ch;c++){ ad.copyTo(tmp,{planeIndex:c,format:'f32-planar'}); for(let i=0;i<n;i++) m[i]+=tmp[i]/ch; } bufs.push(m); }catch(e){} ad.close(); }, error:e=>rej(e)});
+  try{ dec.configure(info.cfg); for(const p of pkts) dec.decode(new EncodedAudioChunk({type:'key',timestamp:Math.round(p.timestamp*1e6),duration:Math.round(p.duration*1e6),data:p.data}));
+    dec.flush().then(async()=>{ try{ dec.close(); }catch(e){} const tot=bufs.reduce((a,b)=>a+b.length,0); const cat=new Float32Array(tot); let o=0; for(const b of bufs){ cat.set(b,o); o+=b.length; } res(await resampleTo(cat,sr,SR)); }).catch(rej); }catch(e){ rej(e); } }); }
+async function decodeGroup(pkts,info,SR){ const t0=pkts[0].timestamp, last=pkts[pkts.length-1], len=Math.max(1,Math.round((last.timestamp+last.duration-t0)*SR)); let pcm=null;
+  if(info.mux){ try{ pcm=await decWA(pkts,info,SR); }catch(e){ info.waFails=(info.waFails||0)+1; if(info.waFails>=3&&!info.waOk) info.mux=false; } if(pcm) info.waOk=true; }
+  if(!pcm){ try{ pcm=await decWC(pkts,info,SR); }catch(e){ info.lastErr=e; } }
+  const o=new Float32Array(len); if(pcm) o.set(pcm.subarray(0,len)); return {t0,pcm:o,bad:!pcm}; }
+async function audioInfo(f){ const input=new MB.Input({source:new MB.BlobSource(f),formats:MB.ALL_FORMATS}); const track=await input.getPrimaryAudioTrack(); if(!track) throw new Error('This video has no sound.');
+  const codec=await track.getCodec().catch(()=>null), cfg=await track.getDecoderConfig().catch(()=>null);
+  if(!codec&&!cfg) throw new Error('PB Studio cannot read the sound format of this video. Try exporting it again from the phone gallery or camera app as MP4.');
+  return {input,track,codec,cfg,mux:['aac','opus','mp3','flac'].includes(codec),sink:new MB.EncodedPacketSink(track)}; }
+async function useWasmAac(){ if(window.__aacWasm) return; const m=await import('./vendor/mediabunny-aac-encoder.min.mjs'); m.registerAacEncoder(); window.__aacWasm=true; }
+async function encTest(codec,SR){ try{ const t=new MB.BufferTarget(); const o=new MB.Output({format:codec==='opus'?new MB.OggOutputFormat():new MB.AdtsOutputFormat(),target:t}); const s=new MB.AudioSampleSource({codec,bitrate:24000}); o.addAudioTrack(s); await o.start();
+  const smp=new MB.AudioSample({data:new Float32Array(SR),format:'f32',numberOfChannels:1,sampleRate:SR,timestamp:0}); await s.add(smp); smp.close(); s.close(); await o.finalize(); return t.buffer&&t.buffer.byteLength>0; }catch(e){ console.warn('encoder test failed: '+codec+': '+(e&&e.message)); return false; } }
+async function pickLongCodec(SR){
+  if(!window.__aacWasm&&await MB.canEncodeAudio('opus',{numberOfChannels:1,sampleRate:SR}).catch(()=>false)&&await encTest('opus',SR)) return 'opus';
+  if(!window.__aacWasm&&await MB.canEncodeAudio('aac',{numberOfChannels:1,sampleRate:SR}).catch(()=>false)&&await encTest('aac',SR)) return 'aac';
+  longStep('Step 1 of 3: loading the backup sound encoder…',0.05); await useWasmAac(); if(await encTest('aac',SR)) return 'aac';
+  throw new Error('This phone could not prepare the sound for Gemini. Please try on another phone or a laptop.'); }
+async function longAudio(f,dur,ctx){ const info=await audioInfo(f); ctx.info=info; const SR=LONG_SR;
+  const codec=await pickLongCodec(SR);
   const bitrate=Math.max(12000,Math.min(32000,Math.floor(13e6*8/dur/1000)*1000));
-  const target=new MB.BufferTarget(); const out=new MB.Output({format:codec==='opus'?new MB.OggOutputFormat():new MB.AdtsOutputFormat(),target});
-  const src=new MB.AudioSampleSource({codec,bitrate}); out.addAudioTrack(src); await out.start();
-  const env=new Float32Array(Math.ceil(dur*100)+200); let envI=-1, envAcc=0, envN=0, pos=0, outT=-1, lastUi=0;
-  for await(const wb of new MB.AudioBufferSink(at).buffers()){ if(ctx.cancel){ await out.cancel().catch(()=>{}); return null; }
-    const b=wb.buffer, sr=b.sampleRate, ch=b.numberOfChannels, n=b.length; if(outT<0){ outT=Math.max(0,wb.timestamp); envI=Math.round(outT*100); }
-    const mono=new Float32Array(n); for(let c=0;c<ch;c++){ const d=b.getChannelData(c); for(let i=0;i<n;i++) mono[i]+=d[i]/ch; }
-    const step=sr/SR, o=new Float32Array(Math.ceil(n/step)+2); let k=0;
-    while(pos<n){ const a=Math.floor(pos), z=Math.max(a+1,Math.min(n,Math.floor(pos+step))); let sm=0; for(let i=a;i<z;i++) sm+=mono[i]; o[k++]=sm/(z-a); pos+=step; } pos-=n;
-    for(let i=0;i<k;i++){ envAcc+=o[i]*o[i]; if(++envN===160){ if(envI<env.length) env[envI++]=Math.sqrt(envAcc/160); envAcc=0; envN=0; } }
-    if(k){ const smp=new MB.AudioSample({data:o.slice(0,k),format:'f32',numberOfChannels:1,sampleRate:SR,timestamp:outT}); await src.add(smp); smp.close(); outT+=k/SR; }
-    const now=performance.now(); if(now-lastUi>300){ lastUi=now; longStep(`Reading the sound… ${Math.min(100,Math.round(outT/dur*100))}%`,0.08+0.66*Math.min(1,outT/dur)); } }
+  const target=new MB.BufferTarget(); const out=new MB.Output({format:codec==='opus'?new MB.OggOutputFormat():new MB.AdtsOutputFormat(),target}); const src=new MB.AudioSampleSource({codec,bitrate}); out.addAudioTrack(src); await out.start();
+  const env=new Float32Array(Math.ceil(dur*100)+400); let written=0, envAcc=0, envN=0, groups=0, bad=0, lastUi=0;
+  const push=async pcm=>{ for(let i=0;i<pcm.length;i++){ envAcc+=pcm[i]*pcm[i]; if(++envN===160){ const k=Math.floor((written+i)/160); if(k<env.length) env[k]=Math.sqrt(envAcc/160); envAcc=0; envN=0; } }
+    for(let o=0;o<pcm.length;o+=SR*10){ const part=pcm.slice(o,Math.min(pcm.length,o+SR*10)); const smp=new MB.AudioSample({data:part,format:'f32',numberOfChannels:1,sampleRate:SR,timestamp:(written+o)/SR}); await src.add(smp); smp.close(); } written+=pcm.length; };
+  const flush=async grp=>{ const r=await decodeGroup(grp,info,SR); groups++; if(r.bad) bad++; let pcm=r.pcm; const want=Math.round(Math.max(0,r.t0)*SR);
+    if(want>written){ let gap=want-written; while(gap>0){ const g=Math.min(gap,SR*10); await push(new Float32Array(g)); gap-=g; } } else if(want<written){ pcm=pcm.subarray(Math.min(pcm.length,written-want)); }
+    if(pcm.length) await push(pcm);
+    const now=performance.now(); if(now-lastUi>300){ lastUi=now; longStep(`Step 1 of 3: reading the sound… ${Math.min(100,Math.round(written/SR/dur*100))}%`,0.06+0.54*Math.min(1,written/SR/dur)); } };
+  let grp=[], gStart=null, readErr=null;
+  try{ for await(const p of info.sink.packets()){ if(ctx.cancel){ await out.cancel().catch(()=>{}); return null; } if(gStart===null) gStart=p.timestamp; grp.push(p); if(p.timestamp-gStart>=40){ await flush(grp); grp=[]; gStart=null; } } }
+  catch(e){ readErr=e; console.warn('stopped reading packets '+(e&&e.stack)); }
+  if(grp.length) await flush(grp);
+  if(!groups||written/SR<Math.min(60,dur*0.5)) throw new Error('PB Studio could not read the sound of this video'+(readErr?' ('+readErr.message+')':'')+'. Try saving it again from the gallery as MP4, or use a shorter part.');
+  if(bad>groups*0.4) throw new Error(`Most of the sound in this video could not be read on this phone (${bad} of ${groups} parts failed). Try saving the video again from the gallery as MP4.`);
+  ctx.audioNote=(bad||readErr)?`A few seconds of sound could not be read and were skipped.`:'';
   src.close(); await out.finalize(); const bytes=new Uint8Array(target.buffer);
   if(bytes.length>14.5e6) throw new Error('This video is too long to check in one go. Please use a recording under about 2 hours.');
   let bin=''; for(let i=0;i<bytes.length;i+=0x8000) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
-  return {data:btoa(bin),mime:codec==='opus'?'audio/ogg':'audio/aac',env:env.subarray(0,Math.max(0,envI)),size:bytes.length}; }
-async function askPicks(au,dur,say){ const T=TYPES[longType]||TYPES.sermon;
-  const prompt=`You are a skilled video editor for Prarthana Bhavan, a church in Belagavi, Karnataka, India. You make short vertical reels for Instagram and YouTube Shorts. This audio is a full ${T.n.toLowerCase()} recording, ${Math.round(dur/60)} minutes long: ${T.ctx}
-Pick the ${longN} strongest moments that each work as a standalone reel of 30 to 90 seconds.
-A strong moment is one clear and complete thought: a powerful point, a short story or testimony, a Bible verse explained, an encouraging or challenging word, or a heartfelt call to faith. It must make sense on its own without the rest of the recording, and should grab attention in the first 3 seconds.
-Rules:
-1. Each clip starts at the beginning of a sentence and ends after a complete sentence. Never cut mid-word or mid-thought.
-2. ${longType==='sermon'?'The preaching is in Kannada with a Hindi translation alongside. Always end after the Hindi translation of the last sentence, so the translator is not cut off.':'Never cut someone off in the middle of what they are saying.'}
-3. Each clip is 30 to 90 seconds long (best 45 to 75). Clips must not overlap. Skip announcements, offerings, song lyrics, long prayer lists, silence and noise.
-4. Spread the picks across the recording when the strength is similar.
-For each clip give: "start" and "end" as timestamps from the beginning of this audio in the form "MM:SS" (or "H:MM:SS" after one hour), accurate to the second; "title": a short English name for the clip (at most 6 words); "hook": a short on-screen hook title in Kannada script (at most 6 words); "why": one short English sentence on why it is strong.
-Order the clips from strongest to weakest. Return only the JSON array.`;
-  const body={contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:au.mime,data:au.data}}]}],generationConfig:{temperature:0.3,responseMimeType:'application/json',responseSchema:{type:'ARRAY',items:{type:'OBJECT',properties:{start:{type:'STRING'},end:{type:'STRING'},title:{type:'STRING'},hook:{type:'STRING'},why:{type:'STRING'}},required:['start','end','title','hook','why']}}}};
+  return {data:btoa(bin),mime:codec==='opus'?'audio/ogg':'audio/aac',env:env.subarray(0,Math.ceil(written/160)),size:bytes.length}; }
+async function decodeRange(ctx,a,b,SR=LONG_SR){ const info=ctx.info; const sp=await info.sink.getPacket(a)||await info.sink.getFirstPacket(); const ep=await info.sink.getPacket(b);
+  const pk=[]; for await(const p of info.sink.packets(sp,ep||undefined)){ pk.push(p); if(p.timestamp>b) break; }
+  const out=new Float32Array(Math.max(1,Math.round((b-a)*SR)));
+  for(let i=0;i<pk.length;i+=1500){ const r=await decodeGroup(pk.slice(i,i+1500),info,SR); const at=Math.round((r.t0-a)*SR); for(let j=0;j<r.pcm.length;j++){ const k=at+j; if(k>=0&&k<out.length) out[k]=r.pcm[j]; } }
+  return out; }
+
+/* --- choosing the clips --- */
+async function askPicks(au,dur,say){ const T=TYPES[longType]||TYPES.sermon; const want=longN+3, mins=Math.round(dur/60), sermon=longType==='sermon';
+  const prompt=`You are a top social media strategist and video editor for Prarthana Bhavan, a church in Belagavi, Karnataka, India. You make vertical reels for Instagram Reels and YouTube Shorts for an Indian Christian audience (Kannada and Hindi speakers, many of them young people).
+This audio is a full ${T.n.toLowerCase()} recording, ${mins} minutes long: ${T.ctx}
+TASK: find the ${want} moments most likely to get the most views, watch time and shares as standalone reels of 30 to 90 seconds.
+What makes a reel go viral here:
+- A strong hook in the first 3 seconds: a bold statement, a surprising question, a direct "you" sentence, or an emotional line. The very first sentence of the clip must make people stop scrolling.
+- Strong emotion and relevance: hope, comfort in suffering, healing, God's love, forgiveness, fear and anxiety, family, marriage, youth struggles, money worries, purpose, answered prayer.
+- A relatable everyday example, or a short story or testimony with a clear payoff.
+- A quotable line that people will want to share or send to a friend.
+- Passion and energy in the voice; humour that lands.
+- A clear single takeaway, complete on its own, needing no earlier context.
+Avoid: parts that depend on what was said before, long lists of verses, slow explanation, announcements, offerings, song lyrics, prayer lists, unclear or noisy sound.
+CUTTING RULES:
+1. Start exactly at the beginning of a sentence, ideally the strongest opening line of that moment. ${sermon?'Start with the Kannada preacher, never in the middle of the Hindi translation.':'Never start mid-sentence.'}
+2. End right after a complete sentence that closes the thought, never on a setup, question or "but" without its payoff. ${sermon?'The preaching is in Kannada with a Hindi translation alongside: the clip must end only AFTER the Hindi translator has finished translating the last Kannada sentence.':'Never cut someone off.'}
+3. Length 30 to 90 seconds (best 45 to 75). Clips must not overlap.
+For each moment give:
+- "start", "end": timestamps from the beginning of this audio as "MM:SS" (or "H:MM:SS" after one hour), accurate to the second.
+- "title": short English name (max 6 words).
+- "hook": an on-screen hook title in Kannada script (max 6 words) that makes people want to watch.
+- "opening": the clip's first sentence, as heard, in its own language and script.
+- "why": one short English sentence on why this will get views.
+- "score": your honest prediction of its social media performance from 1 to 10.
+Order from highest score to lowest. Return only the JSON array.`;
+  const body={contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:au.mime,data:au.data}}]}],generationConfig:{temperature:0.4,responseMimeType:'application/json',responseSchema:{type:'ARRAY',items:{type:'OBJECT',properties:{start:{type:'STRING'},end:{type:'STRING'},title:{type:'STRING'},hook:{type:'STRING'},opening:{type:'STRING'},why:{type:'STRING'},score:{type:'NUMBER'}},required:['start','end','title','hook','opening','why','score']}}}};
   const arr=parseJSON(await gemini(body,{timeout:300000,onStatus:say}));
-  return (Array.isArray(arr)?arr:[]).map((x,i)=>({s:tsec(x.start),e:tsec(x.end),title:(x.title||'').trim(),hook:(x.hook||'').trim(),why:(x.why||'').trim(),rank:i+1})).filter(p=>isFinite(p.s)&&isFinite(p.e)&&p.e>p.s); }
-function quietNear(env,t,back,fwd){ const W=25; if(env.length<W+2) return t; let mean=0; for(let i=0;i<env.length;i+=7) mean+=env[i]; mean=mean/Math.ceil(env.length/7)||1e-4;
+  return (Array.isArray(arr)?arr:[]).map(x=>({s:tsec(x.start),e:tsec(x.end),title:(x.title||'').trim(),hook:(x.hook||'').trim(),opening:(x.opening||'').trim(),why:(x.why||'').trim(),score:clamp(+x.score||5,1,10)})).filter(p=>isFinite(p.s)&&isFinite(p.e)&&p.e>p.s); }
+async function refinePick(ctx,pk){ const PAD=25, dur=ctx.pr.dur, sermon=longType==='sermon'; const a=Math.max(0,pk.s-PAD), b=Math.min(dur,pk.e+PAD); const pcm=await decodeRange(ctx,a,b); const W=(b-a);
+  const rs=(pk.s-a).toFixed(1), re_=(pk.e-a).toFixed(1);
+  const prompt=`You are checking the exact cut points of one reel clip from a ${TYPES[longType].n.toLowerCase()} at Prarthana Bhavan church, Belagavi. This audio is a ${W.toFixed(0)}-second window of the recording. The planned clip is roughly from ${rs}s to ${re_}s of THIS audio (it may be off by several seconds). The moment is: "${pk.title}". ${pk.opening?'It should open with: "'+pk.opening+'".':''}
+Listen carefully and give the exact best start and end, in seconds from the beginning of THIS audio, accurate to 0.1 s:
+1. "start": just before the first word of a sentence that is a strong opening hook for this moment. ${sermon?'It must be the Kannada preacher starting a sentence, not the middle of the Hindi translation.':'Never mid-sentence.'} Do not start on filler words like "so", "and", "ಹಾಗಾದರೆ", "तो" if a stronger opening sentence follows right after.
+2. "end": just after the last word of the sentence that completes the thought. ${sermon?'The preaching is in Kannada with a Hindi translation alongside, so the end must come only AFTER the Hindi translator has finished translating the final Kannada sentence. Never end while the translator is still speaking, and never end on the Kannada without its Hindi translation.':'Never cut someone off.'}
+3. The clip must be one complete thought that makes sense on its own, between 30 and 90 seconds long.
+Also give: "first_words": the first few words of your clip as heard, in their own script; "last_words": the last few words as heard, in their own script${sermon?' (these should be Hindi, from the translator)':''}; "complete": true if the clip is a complete thought; ${sermon?'"ends_after_hindi": true if it ends after the Hindi translation is finished; ':''}"note": anything the editor should know (one short English sentence, or empty).
+Return only the JSON object.`;
+  const props={start:{type:'NUMBER'},end:{type:'NUMBER'},first_words:{type:'STRING'},last_words:{type:'STRING'},complete:{type:'BOOLEAN'},note:{type:'STRING'}}; const req=['start','end','first_words','last_words','complete','note']; if(sermon){ props.ends_after_hindi={type:'BOOLEAN'}; req.push('ends_after_hindi'); }
+  const body={contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:'audio/wav',data:wavB64(pcm)}}]}],generationConfig:{temperature:0.1,responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:props,required:req}}};
+  const j=parseJSON(await gemini(body,{timeout:120000}));
+  let s=a+(+j.start), e=a+(+j.end); const len=e-s;
+  if(!isFinite(s)||!isFinite(e)||len<20||len>110){ return {...pk,checked:false,ok:false,note:'Could not double-check the cut points. Check the start and end in the editor.'}; }
+  s=clamp(quietNear(ctx.env,s,0.6,0.3),0,dur); e=clamp(quietNear(ctx.env,e,0.3,0.8),s+15,dur);
+  const okHindi=sermon?!!j.ends_after_hindi:true; const ok=!!j.complete&&okHindi;
+  return {...pk,s,e,checked:true,ok,complete:!!j.complete,endsHindi:okHindi,first:(j.first_words||'').trim(),last:(j.last_words||'').trim(),note:(j.note||'').trim()}; }
+async function pool(items,n,fn){ const out=new Array(items.length); let i=0; await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{ while(i<items.length){ const k=i++; out[k]=await fn(items[k]); } })); return out; }
+function dropOverlaps(list){ const kept=[]; for(const p of list){ if(!kept.some(q=>Math.min(p.e,q.e)-Math.max(p.s,q.s)>5)) kept.push(p); } return kept; }
+function quietNear(env,t,back,fwd){ const W=25; if(!env||env.length<W+2) return t; let mean=0; for(let i=0;i<env.length;i+=7) mean+=env[i]; mean=mean/Math.ceil(env.length/7)||1e-4;
   const c=Math.round(t*100), a=Math.max(0,Math.round((t-back)*100)), z=Math.min(env.length-W,Math.round((t+fwd)*100)); let best=t, bv=Infinity;
   for(let i=a;i<=z;i++){ let sm=0; for(let j=0;j<W;j++) sm+=env[i+j]; const v=sm+Math.abs(i+W/2-c)*mean*W*0.0012; if(v<bv){ bv=v; best=(i+W/2)/100; } } return best; }
 function snapPick(p,env,dur){ let s=clamp(p.s,0,dur), e=clamp(p.e,0,dur); if(e-s<15) return null; if(e-s>100) e=s+90;
   s=quietNear(env,s,1.5,1.0); e=quietNear(env,e,1.0,2.0); s=clamp(s,0,dur); e=clamp(e,s+15,dur); return {...p,s,e}; }
 function showPicks(ctx){ const box=$('#longRes'); ctx.url=URL.createObjectURL(ctx.file);
-  box.innerHTML=`<div class="hint" style="margin:0 0 8px">Gemini found ${ctx.picks.length} strong parts. Tap ▶ to watch one, untick any you do not want, then make the reels.</div>
+  const sermon=longType==='sermon';
+  box.innerHTML=`<div class="hint" style="margin:0 0 8px">Gemini found ${ctx.picks.length} strong parts and ticked the best ${Math.min(longN,ctx.picks.length)}. 🔥 is how well it thinks each will do on Instagram and YouTube. Tap ▶ to watch, change the ticks if you like, then make the reels.${ctx.audioNote?' '+ctx.audioNote:''}</div>
   <video id="longPrev" playsinline controls style="width:100%;max-height:220px;border-radius:12px;background:#000;margin-bottom:8px" src="${ctx.url}"></video>
-  ${ctx.picks.map((p,k)=>`<label class="sug" style="align-items:flex-start;gap:10px;cursor:pointer"><input type="checkbox" data-pk="${k}" checked style="margin-top:4px"><div style="flex:1;min-width:0"><b>${esc(p.title||'Clip '+(k+1))}</b><div style="font-size:12px;color:var(--mut)">${fmtMS(p.s)} to ${fmtMS(p.e)} · ${Math.round(p.e-p.s)} s${p.rank===1?' · ⭐ strongest':''}</div>${p.hook?`<div style="font-size:13px;margin-top:2px">${esc(p.hook)}</div>`:''}<div style="font-size:12px;color:var(--mut);margin-top:2px">${esc(p.why)}</div></div><button class="ib icon" data-lp="${k}" title="Watch">▶</button></label>`).join('')}
-  <button class="btn full" id="longMake" style="margin-top:10px">Make ${ctx.picks.length} reels</button>`;
+  ${ctx.picks.map((p,k)=>`<label class="sug" style="align-items:flex-start;gap:10px;cursor:pointer"><input type="checkbox" data-pk="${k}" ${p.pre?'checked':''} style="margin-top:4px"><div style="flex:1;min-width:0"><b>${esc(p.title||'Clip '+(k+1))}</b> <span style="font-size:12px;font-weight:700;color:#e8590c;white-space:nowrap">🔥 ${Math.round(p.score)}/10</span><div style="font-size:12px;color:var(--mut)">${fmtMS(p.s)} to ${fmtMS(p.e)} · ${Math.round(p.e-p.s)} s</div>${p.hook?`<div style="font-size:13px;margin-top:2px">${esc(p.hook)}</div>`:''}<div style="font-size:12px;color:var(--mut);margin-top:2px">${esc(p.why)}</div>
+    ${p.checked?(p.ok?`<div style="font-size:12px;color:var(--ok);margin-top:3px;font-weight:600">✅ Starts and ends on full sentences${sermon?', ends after the Hindi':''}</div>`:`<div style="font-size:12px;color:var(--warn);margin-top:3px;font-weight:600">⚠ ${!p.complete?'May not be a complete thought':'May end before the Hindi translation finishes'}. Check the end in the editor.</div>`):`<div style="font-size:12px;color:var(--warn);margin-top:3px">⚠ ${esc(p.note||'Not double-checked. Check the start and end in the editor.')}</div>`}
+    ${p.first||p.last?`<div style="font-size:11.5px;color:var(--mut);margin-top:2px">Starts: “${esc(p.first)}” · Ends: “${esc(p.last)}”</div>`:''}${p.checked&&p.note?`<div style="font-size:11.5px;color:var(--mut)">${esc(p.note)}</div>`:''}</div><button class="ib icon" data-lp="${k}" title="Watch">▶</button></label>`).join('')}
+  <button class="btn full" id="longMake" style="margin-top:10px">Make ${ctx.picks.filter(p=>p.pre).length} reels</button>`;
   box.classList.remove('hide'); const v=$('#longPrev'); let stopAt=0; v.ontimeupdate=()=>{ if(stopAt&&v.currentTime>=stopAt){ v.pause(); stopAt=0; } };
   box.onclick=e=>{ const b=e.target.closest('[data-lp]'); if(b){ e.preventDefault(); const p=ctx.picks[+b.dataset.lp]; v.currentTime=p.s; stopAt=p.e; v.play().catch(()=>{}); } };
   box.onchange=()=>{ const n=$$('#longRes input[data-pk]').filter(x=>x.checked).length; $('#longMake').textContent=n?`Make ${n} reel${n>1?'s':''}`:'Tick at least one clip'; $('#longMake').disabled=!n; };
