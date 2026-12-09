@@ -139,6 +139,13 @@ a{color:var(--red2)}
 .row input[type=color]{width:40px;height:32px;border:1px solid var(--line);border-radius:8px;background:none;padding:0;flex:none}
 .row input[type=checkbox]{width:20px;height:20px;accent-color:var(--red)}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
+.trl{display:flex;gap:8px;align-items:flex-start;padding:7px 4px;border-bottom:1px solid var(--line)}.trl.now{background:color-mix(in srgb,var(--red) 10%,transparent);border-radius:8px}
+.trt{font:600 12px/1.6 ui-monospace,monospace;border:0;background:var(--field);border-radius:6px;padding:2px 6px;color:inherit;flex:none}
+.trmk{margin:10px 0 2px;padding:6px 8px;border-radius:8px;background:var(--field);font-size:12.5px;font-weight:700;color:var(--mut);text-align:center}.tro{font-size:11px;color:var(--mut);display:block;font-family:ui-monospace,monospace}
+.trord{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;background:var(--card,#fff);touch-action:none}.trord .hd{cursor:grab;font-size:18px;padding:0 4px}.trord.drag{opacity:.85;box-shadow:0 6px 18px rgba(0,0,0,.2);position:relative;z-index:2}
+.trs{font-size:11px;font-weight:700;border:0;border-radius:6px;padding:3px 7px;flex:none;color:#fff;background:#64748b}.trs.sp-Interviewer{background:#1e40af}.trs.sp-Guest{background:#0f766e}
+.trx{flex:1;min-width:0;font-family:Poppins,'Noto Sans Devanagari','Noto Sans Telugu','Noto Sans Kannada',sans-serif;font-size:15px;line-height:1.5;outline:none;border-radius:6px;padding:0 4px;word-break:break-word}.trx:focus{background:var(--field)}
+dialog.full{width:min(100vw,780px);max-width:100vw;height:100dvh;max-height:100dvh;margin:0 auto;padding:0;border-radius:0}
 .sclay{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .sclay button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border:1.5px solid var(--line);border-radius:14px;background:var(--field);color:inherit;font-size:12px;line-height:1.2}
 .sclay button span{font-size:24px}.sclay button.on{border-color:var(--red);box-shadow:0 0 0 2px color-mix(in srgb,var(--red) 30%,transparent)}
@@ -257,6 +264,7 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
     <div id="mineV">
       <div class="newclip" id="newClipB"><div class="plus"></div><div><b>New reel</b><span>Sermon short, fellowship, quiz, fun reel or announcement. Use one or more videos and photos.</span></div></div><input type="file" id="newFile" accept="video/*,image/*" multiple hidden>
       <div class="newclip" id="longClipB"><div class="plus" style="background:linear-gradient(135deg,#6d28d9,#db2777);font-size:22px">✂️</div><div><b>Find best clips from a long video</b><span>Upload a full sermon or programme. Gemini picks the strongest 30 to 90 second parts and makes each one a reel.</span></div></div><input type="file" id="longFile" accept="video/*" hidden>
+      <div class="newclip hide" id="trCardB"><div class="plus" style="background:linear-gradient(135deg,#0f766e,#1e3a8a);font-size:22px">📝</div><div><b>Transcript <span style="font-size:11px;font-weight:600;color:var(--mut)">· admin only</span></b><span>Full Faith Stories interview transcript with timestamps and speakers. Private: stays on this device.</span></div></div>
       <div class="sect">My work zone <span id="mineCount"></span></div>
       <div class="list" id="mineList"></div>
       <div class="hint" id="storeInfo"></div>
@@ -599,6 +607,40 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
     </div>
   </div>
 </dialog>
+<dialog id="trD" class="full">
+  <div class="card" style="margin:0;border:0;min-height:100%">
+    <h3>📝 Transcript <span style="font-weight:500;font-size:12px;color:var(--mut)">admin only · stays on this device</span><span class="sp"></span><button class="ib hide" id="trBack">‹ All</button><button class="ib" id="trClose">Close</button></h3>
+    <div class="dbody">
+      <!-- list + new -->
+      <div id="trHome">
+        <div id="trList"></div>
+        <div class="card" style="margin:10px 0 0">
+          <h3>➕ New transcript</h3>
+          <div class="row"><label>Guest name</label><input type="text" id="trGuest" placeholder="e.g. Guest2 or Brother Ramesh"></div>
+          <div class="row"><label>Recording date</label><input type="date" id="trDate"></div>
+          <div class="row"><span class="lb">Main language</span><div class="seg grow" id="trMain"><button data-v="hi" class="on">Hindi</button><button data-v="kn">Kannada</button><button data-v="te">Telugu</button><button data-v="en">English</button></div></div>
+          <div class="row" style="flex-wrap:wrap;gap:12px"><span class="lb">Also spoken</span><span id="trAlso"></span></div>
+          <div class="row"><button class="btn full" id="trPick">Choose the recording (one or more files)</button><input type="file" id="trFile" multiple accept="audio/*,video/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.mp4,.aac,.amr,.webm" hidden></div>
+          <div id="trOrder" class="hide"><div class="hint" style="margin:4px 0 6px"><b>One interview in several files:</b> drag ☰ (or use ↑ ↓) to put them in order. They will be joined and transcribed as one recording.</div><div id="trOrderList"></div><div class="row" style="gap:8px"><button class="btn grow" id="trOrderGo">Start transcribing</button><button class="ib" id="trOrderCancel">Cancel</button></div></div>
+          <div class="hint">mp3, m4a, wav, mp4 and WhatsApp voice notes (.opus / .ogg) all work, of any length. The recording is cut into 10 minute parts for Gemini; a 1 hour interview takes about 6 to 15 minutes. Keep PB Studio open while it works. If it stops, open the transcript again and tap Continue.</div>
+          <div class="hint">🔒 The recording and transcript are kept only on this device, never in the team library, the admin dashboard or our server. Each part is sent to Gemini inside the request itself, not to Gemini's file storage. Download your files, then tap <b>Delete this transcript</b>.</div>
+        </div>
+      </div>
+      <!-- one transcript -->
+      <div id="trView" class="hide">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b id="trTitle" style="font-size:16px"></b><span id="trMeta" style="font-size:12px;color:var(--mut)"></span></div>
+        <div id="trProg" class="hide" style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600"><span id="trPartLbl"></span><span id="trPct"></span></div><div class="prog" style="margin-top:6px"><div id="trBar"></div></div><div class="hint" id="trMsg" style="margin:6px 0 0"></div></div>
+        <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">
+          <button class="btn hide" id="trGo">▶ Continue transcribing</button><button class="ib hide" id="trStop">Stop</button>
+          <button class="ib" id="trSrt">⬇ .srt</button><button class="ib" id="trTxt">⬇ .txt</button><button class="ib hide" id="trJoin">⬇ Joined audio</button><span class="sp" style="flex:1"></span><button class="ib" id="trDel" style="color:var(--red)">🗑 Delete this transcript</button>
+        </div>
+        <div id="trNow" class="hint hide" style="margin:8px 0 0"></div><audio id="trAudio" controls preload="metadata" style="width:100%;margin:8px 0"></audio>
+        <div class="hint" style="margin:0 0 6px">Tap a time to listen from there. Tap the speaker to change it. Tap the text to correct it (saved automatically on this device).</div>
+        <div id="trLines"></div>
+      </div>
+    </div>
+  </div>
+</dialog>
 <dialog id="longD">
   <div class="card" style="margin:0;border:0">
     <h3>✂️ Find best clips <span class="sp"></span><button class="ib" id="longClose">Close</button></h3>
@@ -823,7 +865,7 @@ async function pullBrand(){ try{ const j=await api('brand'); if(j.brand && (j.br
 
 /* ================= library ================= */
 let libView='mine', teamData=null, teamFilter='all';
-async function openLibrary(){ show('lib'); $('#whoami').textContent = AUTH.mode==='local' ? '· this phone only' : '· '+AUTH.user.name+(isAdmin()?' (admin)':'');
+async function openLibrary(){ show('lib'); $('#trCardB').classList.toggle('hide',!isAdmin()); $('#whoami').textContent = AUTH.mode==='local' ? '· this phone only' : '· '+AUTH.user.name+(isAdmin()?' (admin)':'');
   $('#libSeg').classList.toggle('hide',!isAdmin()); setLibView(libView==='team'&&isAdmin()?'team':'mine'); }
 $('#libSeg').onclick=e=>{ const b=e.target.closest('button'); if(b) setLibView(b.dataset.v); };
 function setLibView(v){ libView=v; $$('#libSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===v)); $('#mineV').classList.toggle('hide',v!=='mine'); $('#teamV').classList.toggle('hide',v!=='team'); if(v==='mine') renderMine(); else loadTeam(); }
@@ -1941,6 +1983,164 @@ $('#scMedia').onclick=async e=>{ const b=e.target.closest('button'); if(!b) retu
   else if(b.dataset.srm){ const k=+b.dataset.srm; if(its.length<=1){ toast('Keep at least one photo.'); return; } pushUndo(); its.splice(k,1); if(o.bgPick>=its.length) o.bgPick=0; SC.bgKey=''; }
   invalidate(); renderShowcase(); save(); requestDraw(); renderProgress(); };
 $('#scAdd').onchange=async e=>{ const fs=[...e.target.files]; e.target.value=''; if(!fs.length) return; toast('Adding…'); try{ const add=await mediaToItems(S.p.id,fs); for(const it of add){ if(it.kind==='video') it.out=Math.min(it.srcDur,(it.in||0)+12); await loadItemMedia(it); } pushUndo(); S.p.items.push(...add); scPrepare(); SC.bgKey=''; invalidate(); renderShowcase(); save(); requestDraw(); renderProgress(); toast(`Added ${add.length}.`); }catch(err){ toast(err.message,6000); } };
+
+/* ================= Transcript (admin only, private) ================= */
+const TR_LANGS={hi:{n:'Hindi',sc:'Devanagari script'},kn:{n:'Kannada',sc:'Kannada script'},te:{n:'Telugu',sc:'Telugu script'},en:{n:'English',sc:'English (Latin) letters'}};
+const TR_SPK=['Interviewer','Guest','Other'];
+let TRX=null; /* current run */ let trCur=null; /* open transcript data */
+const trIndex=()=>LS.get('pb.tr',[]), trSetIndex=v=>LS.set('pb.tr',v);
+const trFmt=t=>{ t=Math.max(0,Math.floor(t)); const h=Math.floor(t/3600), m=Math.floor(t%3600/60), s=t%60; return (h?h+':'+String(m).padStart(2,'0'):String(m).padStart(2,'0'))+':'+String(s).padStart(2,'0'); };
+const trSrtT=t=>{ t=Math.max(0,t); const ms=Math.round(t*1000), h=Math.floor(ms/3600000), m=Math.floor(ms%3600000/60000), s=Math.floor(ms%60000/1000), r=ms%1000; return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')},${String(r).padStart(3,'0')}`; };
+function trTodayISO(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function trFileBase(d){ return ((d.guest||'Guest').trim().replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,'_')||'Guest')+'_'+(d.date||trTodayISO()); }
+async function trSave(d){ d.updated=Date.now(); const {lines,...rest}=d; await IDB.put('files',rest,'trd:'+d.id); const idx=trIndex().filter(x=>x.id!==d.id); idx.unshift({id:d.id,guest:d.guest,date:d.date,dur:d.dur||0,done:d.parts?.filter(p=>p.status==='done').length||0,total:d.parts?.length||0,lines:(lines||[]).length,updated:d.updated}); trSetIndex(idx); }
+async function trLoad(id){ if(TRX&&TRX.id===id&&TRX.d) return TRX.d; if(trCur&&trCur.id===id) return trCur; const d=await IDB.get('files','trd:'+id); if(d){ d.parts=d.parts||[]; d.lines=trMerge(d); } return d; }
+const trKey=(id,i)=>'tra:'+id+(i?':'+i:'');
+const trFiles=d=>d.files&&d.files.length?d.files:[{name:d.fileName||'recording',type:d.fileType||'',dur:d.dur||0,off:0}];
+function trWhere(d,t){ const fs=trFiles(d); let i=0; for(let k=0;k<fs.length;k++) if(t>=(fs[k].off||0)-0.001) i=k; return {i,local:Math.max(0,t-(fs[i].off||0)),f:fs[i]}; }
+async function trDeleteAll(id){ const d=await IDB.get('files','trd:'+id).catch(()=>null); const n=d?trFiles(d).length:1; await IDB.del('files','trd:'+id).catch(()=>{}); for(let i=0;i<Math.max(n,1);i++) await IDB.del('files',trKey(id,i)).catch(()=>{}); trSetIndex(trIndex().filter(x=>x.id!==id)); }
+function trAlsoBoxes(){ const main=$('#trMain button.on').dataset.v; $('#trAlso').innerHTML=Object.entries(TR_LANGS).filter(([k])=>k!==main).map(([k,l])=>`<label style="display:inline-flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-trl="${k}" ${(trAlsoSel.has(k))?'checked':''}> ${l.n}</label>`).join(''); }
+let trAlsoSel=new Set(['te','kn','en']);
+$('#trMain').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; $$('#trMain button').forEach(x=>x.classList.toggle('on',x===b)); trAlsoSel=new Set(Object.keys(TR_LANGS).filter(k=>k!==b.dataset.v)); trAlsoBoxes(); };
+$('#trAlso').onchange=e=>{ const c=e.target.closest('[data-trl]'); if(!c) return; c.checked?trAlsoSel.add(c.dataset.trl):trAlsoSel.delete(c.dataset.trl); };
+function trOpenHome(){ $('#trHome').classList.remove('hide'); $('#trView').classList.add('hide'); $('#trBack').classList.add('hide'); trCur=null; const a=$('#trAudio'); a.pause(); trUrls.forEach(u=>u&&URL.revokeObjectURL(u)); trUrls=[]; a.removeAttribute('src');
+  const idx=trIndex(); $('#trList').innerHTML=idx.length?`<div class="sect" style="margin:0 0 6px">On this device</div>`+idx.map(x=>`<div class="sug" style="align-items:center;gap:10px"><div style="flex:1;min-width:0"><b>${esc(x.guest||'Guest')}</b> <span style="font-size:12px;color:var(--mut)">${esc(x.date||'')} · ${trFmt(x.dur||0)}</span><div style="font-size:12px;color:${x.done===x.total&&x.total?'var(--ok)':'var(--warn)'}">${x.done===x.total&&x.total?`✅ Done · ${x.lines} lines`:`⏸ ${x.done} of ${x.total} parts done`}</div></div><button class="ib" data-tro="${x.id}">Open</button></div>`).join(''):'<div class="hint" style="margin:0">No transcripts on this device.</div>'; }
+$('#trList').onclick=e=>{ const b=e.target.closest('[data-tro]'); if(b) trOpenView(b.dataset.tro); };
+$('#trCardB').onclick=()=>{ if(!isAdmin()){ toast('Transcript is only for the admin.'); return; } $('#trDate').value=$('#trDate').value||trTodayISO(); trAlsoBoxes(); trOpenHome(); $('#trD').showModal(); };
+$('#trClose').onclick=()=>{ if(TRX&&!confirm('Transcribing is still running. Stop and close? You can continue later.')) return; if(TRX) TRX.stop=true; $('#trAudio').pause(); $('#trD').close(); };
+$('#trBack').onclick=()=>{ if(TRX&&!confirm('Transcribing is still running. Stop it? You can continue later.')) return; if(TRX) TRX.stop=true; trOpenHome(); };
+$('#trPick').onclick=()=>{ if(!$('#trGuest').value.trim()){ toast('Type the guest name first.'); $('#trGuest').focus(); return; } $('#trFile').click(); };
+let trPending=[];
+$('#trFile').onchange=async e=>{ const fs=[...e.target.files]; e.target.value=''; if(!fs.length||!isAdmin()) return;
+  if(fs.length===1){ await trStart(fs); return; }
+  trPending=fs.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).map(f=>({f,dur:0})); trOrderRender(); $('#trOrder').classList.remove('hide'); $('#trPick').classList.add('hide');
+  for(const p of trPending){ const u=URL.createObjectURL(p.f), a=new Audio(); a.preload='metadata'; a.onloadedmetadata=()=>{ p.dur=isFinite(a.duration)?a.duration:0; URL.revokeObjectURL(u); trOrderRender(); }; a.onerror=()=>URL.revokeObjectURL(u); a.src=u; } };
+function trOrderRender(){ $('#trOrderList').innerHTML=trPending.map((p,i)=>`<div class="trord" data-oi="${i}"><span class="hd" data-drag="${i}">☰</span><div style="flex:1;min-width:0"><b>Part ${i+1}</b> <span style="font-size:12px;color:var(--mut)">${p.dur?trFmt(p.dur):''}</span><div style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.f.name)}</div></div><button class="ib icon" data-up="${i}">↑</button><button class="ib icon" data-dn="${i}">↓</button><button class="ib icon" data-rm="${i}">✕</button></div>`).join('');
+  $('#trOrderGo').textContent=`Start transcribing ${trPending.length} files as one interview`; }
+$('#trOrderList').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const L=trPending; let i;
+  if(b.dataset.up!=null){ i=+b.dataset.up; if(i>0) [L[i-1],L[i]]=[L[i],L[i-1]]; } else if(b.dataset.dn!=null){ i=+b.dataset.dn; if(i<L.length-1) [L[i+1],L[i]]=[L[i],L[i+1]]; } else if(b.dataset.rm!=null){ L.splice(+b.dataset.rm,1); if(!L.length){ $('#trOrderCancel').click(); return; } } trOrderRender(); };
+$('#trOrderList').addEventListener('pointerdown',e=>{ const h=e.target.closest('[data-drag]'); if(!h) return; e.preventDefault(); let i=+h.dataset.drag; const box=$('#trOrderList'); let row=box.children[i]; row.classList.add('drag'); let y0=e.clientY; 
+  const mv=ev=>{ const dy=ev.clientY-y0; row.style.transform=`translateY(${dy}px)`; const hgt=row.offsetHeight+6;
+    if(dy>hgt*0.6&&i<trPending.length-1){ [trPending[i],trPending[i+1]]=[trPending[i+1],trPending[i]]; i++; y0+=hgt; trOrderRender(); row=box.children[i]; row.classList.add('drag'); row.style.transform=`translateY(${ev.clientY-y0}px)`; }
+    else if(dy<-hgt*0.6&&i>0){ [trPending[i],trPending[i-1]]=[trPending[i-1],trPending[i]]; i--; y0-=hgt; trOrderRender(); row=box.children[i]; row.classList.add('drag'); row.style.transform=`translateY(${ev.clientY-y0}px)`; } };
+  const up=()=>{ window.removeEventListener('pointermove',mv); window.removeEventListener('pointerup',up); window.removeEventListener('pointercancel',up); trOrderRender(); };
+  window.addEventListener('pointermove',mv); window.addEventListener('pointerup',up); window.addEventListener('pointercancel',up); });
+$('#trOrderCancel').onclick=()=>{ trPending=[]; $('#trOrder').classList.add('hide'); $('#trPick').classList.remove('hide'); };
+$('#trOrderGo').onclick=async()=>{ const fs=trPending.map(p=>p.f); if(!fs.length) return; $('#trOrderCancel').click(); await trStart(fs); };
+async function trStart(fs){ if(!$('#trGuest').value.trim()){ toast('Type the guest name first.'); return; } const main=$('#trMain button.on').dataset.v; const id='t'+uid();
+  try{ toast('Saving the recording on this device…'); for(let i=0;i<fs.length;i++) await IDB.put('files',fs[i],trKey(id,i)); }catch(err){ for(let i=0;i<fs.length;i++) await IDB.del('files',trKey(id,i)).catch(()=>{}); toast('Not enough space on this device for this recording.',6000); return; }
+  const d={id,guest:$('#trGuest').value.trim(),date:$('#trDate').value||trTodayISO(),main,also:[...trAlsoSel].filter(k=>k!==main),fileName:fs[0].name,fileType:fs[0].type,files:fs.map(f=>({name:f.name,type:f.type,size:f.size,dur:0,off:0})),dur:0,partLen:600,overlap:8,parts:[],lines:[],created:Date.now()};
+  await trSave(d); $('#trGuest').value=''; await trOpenView(id,true); }
+/* ---- reading any recording ---- */
+async function trSource(blob,say){ try{ const info=await audioInfo(blob); const dur=await info.input.computeDuration(); if(!(dur>0)) throw new Error('no duration'); return {dur,range:(a,b,SR=16000)=>decodeRange({info},a,b,SR)}; }
+  catch(e){ console.warn('transcript: reader fallback',e&&e.message); if(blob.size>300e6) throw new Error('PB Studio cannot read this file type. Please convert it to mp3 or m4a first.');
+    say('Reading the whole recording…'); const buf=await blob.arrayBuffer(); let ab; try{ ab=await new OfflineAudioContext(1,16000,16000).decodeAudioData(buf); }catch(e2){ throw new Error('PB Studio cannot read this file. Please save it as mp3, m4a or mp4 and try again.'); }
+    const pcm=await resampleTo(monoOf(ab),ab.sampleRate,16000); return {dur:pcm.length/16000,range:async(a,b,SR=16000)=>{ const p=pcm.slice(Math.floor(a*16000),Math.ceil(b*16000)); return SR===16000?p:resampleTo(p,16000,SR); }}; } }
+async function trJoined(d,say){ const fs=trFiles(d), srcs=[]; let off=0;
+  for(let i=0;i<fs.length;i++){ const blob=await IDB.get('files',trKey(d.id,i)); if(!blob) throw new Error(`Part ${i+1} (${fs[i].name}) is no longer on this device.`); if(fs.length>1) say(`Opening part ${i+1} of ${fs.length}: ${fs[i].name}…`); const s=await trSource(blob,say); fs[i].dur=s.dur; fs[i].off=off; srcs.push(s); off+=s.dur; }
+  d.files=fs; return {dur:off,files:fs,range:async(a,b,SR=16000)=>{ const out=new Float32Array(Math.max(1,Math.round((b-a)*SR)));
+    for(let i=0;i<srcs.length;i++){ const o=fs[i].off, x=Math.max(a,o), y=Math.min(b,o+fs[i].dur); if(y<=x) continue; const p=await srcs[i].range(x-o,y-o,SR); const at=Math.round((x-a)*SR); out.set(p.subarray(0,Math.max(0,Math.min(p.length,out.length-at))),at); }
+    return out; }}; }
+async function trEncode(pcm){ const SR=16000; const codec=await pickLongCodec(SR); const target=new MB.BufferTarget(); const out=new MB.Output({format:codec==='opus'?new MB.OggOutputFormat():new MB.AdtsOutputFormat(),target}); const src=new MB.AudioSampleSource({codec,bitrate:40000}); out.addAudioTrack(src); await out.start();
+  for(let o=0;o<pcm.length;o+=SR*10){ const smp=new MB.AudioSample({data:pcm.slice(o,Math.min(pcm.length,o+SR*10)),format:'f32',numberOfChannels:1,sampleRate:SR,timestamp:o/SR}); await src.add(smp); smp.close(); }
+  src.close(); await out.finalize(); const bytes=new Uint8Array(target.buffer); let bin=''; for(let i=0;i<bytes.length;i+=0x8000) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000)); return {data:btoa(bin),mime:codec==='opus'?'audio/ogg':'audio/aac'}; }
+function trPrompt(d,k,n,a,b,prev){ const L=TR_LANGS, langs=[d.main,...d.also].filter((x,i,arr)=>arr.indexOf(x)===i);
+  return `You are transcribing part ${k+1} of ${n} of a recorded interview for "Faith Stories", a testimony series of Prarthana Bhavan church in Belagavi, India. An interviewer talks with a guest about the guest's life and faith.
+This audio part begins at ${trFmt(a)} of the full recording and is ${Math.round(b-a)} seconds long. Give every time in seconds from the start of THIS audio part.
+${(()=>{ const js=trFiles(d).slice(1).filter(f=>f.off>a&&f.off<b); return js.length?`This interview was recorded in several files that have been joined. At ${js.map(f=>Math.round(f.off-a)+' seconds').join(' and ')} into this audio, the next file begins, so a sudden change in sound there is normal.\n`:''; })()}Languages: mostly ${L[d.main].n}${d.also.length?', with some '+d.also.map(x=>L[x].n).join(', '):''}. People often switch language in the middle of a sentence.
+RULES:
+1. Transcribe every word that is spoken, from the first second to the last. Never summarise, skip, shorten or merge what was said.
+2. Write each language in its own script: ${langs.filter(x=>x!=='en').map(x=>L[x].n+' in '+L[x].sc).join(', ')}${langs.includes('en')||true?', and English words in English letters exactly as spoken (for example: church, Jesus, college, testimony, sir)':''}.
+3. Do NOT translate anything. Write what is said in the language it is said in.
+4. Keep the speaker's own words, including repetitions, filler words and mixed Hindi/English. Only fix obvious spelling mistakes.
+5. If a word or line cannot be heard clearly, write [unclear] in its place. Never guess.
+6. Mark sounds and moments in square brackets in English, for example [laughs], [crying], [long pause], [music], [applause].
+7. Speakers: "Interviewer" is the person asking the questions, "Guest" is the person sharing their testimony, "Other" is anyone else.
+8. Make one item per sentence or short phrase (at most about 20 seconds). Start a new item whenever the speaker changes.
+9. If a Bible verse is quoted, write exactly the words the speaker says.${prev&&prev.length?`
+For keeping the speakers consistent only, the previous part ended with these lines (do not repeat them unless they are spoken again in this audio):
+${prev.map(l=>`${l.sp}: ${l.text}`).join('\n')}`:''}
+Return a JSON array of {start, end, speaker, text}, with start and end in seconds from the start of this audio part, accurate to about half a second, in time order.`; }
+async function trAsk(d,k,n,a,b,src,prev,say){ const pcm=await src.range(a,b); if(!pcm||pcm.length<1600) return [];
+  const au=await trEncode(pcm);
+  const body={contents:[{role:'user',parts:[{text:trPrompt(d,k,n,a,b,prev)},{inline_data:{mime_type:au.mime,data:au.data}}]}],generationConfig:{temperature:0.1,maxOutputTokens:65536,responseMimeType:'application/json',responseSchema:{type:'ARRAY',items:{type:'OBJECT',properties:{start:{type:'NUMBER'},end:{type:'NUMBER'},speaker:{type:'STRING',enum:TR_SPK},text:{type:'STRING'}},required:['start','end','speaker','text']}}}};
+  const raw=await gemini(body,{timeout:330000,onStatus:say}); let arr; try{ arr=parseJSON(raw); }catch(e){ const err=new Error('Gemini\'s answer was cut off'); err.cut=true; throw err; }
+  const W=b-a; return (Array.isArray(arr)?arr:[]).filter(x=>x&&typeof x.text==='string'&&x.text.trim()).map(x=>{ let s=clamp(+x.start||0,0,W), e=clamp(+x.end||s+2,0,W+1); if(e<s) e=s+1; return {s:a+s,e:a+e,sp:TR_SPK.includes(x.speaker)?x.speaker:'Other',text:x.text.trim().replace(/\s+/g,' ')}; }); }
+function trNorm(t){ return (t||'').toLowerCase().replace(/\[[^\]]*\]/g,'').replace(/[\s.,!?।॥"'“”‘’…:;\-–()]+/g,''); }
+function trSim(a,b){ a=trNorm(a); b=trNorm(b); if(!a||!b) return 0; if(a.includes(b)||b.includes(a)) return Math.min(a.length,b.length)/Math.max(a.length,b.length)>0.35?0.9:0.5; const bg=s=>{ const m=new Map(); for(let i=0;i<s.length-1;i++){ const g=s.slice(i,i+2); m.set(g,(m.get(g)||0)+1); } return m; }; const A=bg(a), B=bg(b); let inter=0; for(const [g,c] of A) inter+=Math.min(c,B.get(g)||0); return 2*inter/Math.max(1,(a.length-1)+(b.length-1)); }
+function trMerge(d){ const n=d.parts.length, cands=[];
+  d.parts.forEach((p,k)=>{ if(p.status!=='done') return; for(const l of p.lines) cands.push({ref:l,s:l.s,e:l.e,text:l.text,part:k,tS:k>0&&l.s<=p.a+0.8,tE:k<n-1&&l.e>=p.b-0.8,own:(l.s+l.e)/2>=k*d.partLen&&(l.s+l.e)/2<(k+1)*d.partLen}); });
+  cands.sort((x,y)=>x.s-y.s); const kept=[];
+  for(const c of cands){ let clash=-1;
+    for(let i=kept.length-1;i>=0&&i>=kept.length-8;i--){ const q=kept[i]; if(q.part===c.part) continue; const ov=Math.min(q.e,c.e)-Math.max(q.s,c.s), short=Math.max(0.5,Math.min(q.e-q.s,c.e-c.s)); const sim=trSim(q.text,c.text);
+      if((ov>0.45*short&&sim>0.3)||(Math.abs(q.s-c.s)<12&&sim>0.55)){ clash=i; break; } }
+    if(clash<0){ kept.push(c); continue; } const q=kept[clash]; const score=x=>(x.tS||x.tE?0:4)+(x.own?2:0)+Math.min(1,trNorm(x.text).length/200); if(score(c)>score(q)) kept[clash]=c; }
+  kept.sort((x,y)=>x.s-y.s); return kept.map(c=>c.ref); }
+async function trRun(id){ if(TRX) return; const d=await trLoad(id), blob=await IDB.get('files',trKey(id,0)); if(!d||!blob){ toast('This recording is no longer on this device.'); return; }
+  const run=TRX={id,stop:false,d}; let lock=null; try{ lock=await navigator.wakeLock?.request('screen'); }catch(e){}
+  const say=m=>{ if(trCur?.id===id) $('#trMsg').textContent=m; };
+  $('#trProg').classList.remove('hide'); $('#trGo').classList.add('hide'); $('#trStop').classList.remove('hide');
+  try{ say('Opening the recording…'); const src=await trJoined(d,say);
+    if(!d.parts.length){ d.dur=src.dur; const L=d.partLen, ov=d.overlap, n=Math.max(1,Math.ceil((src.dur-1)/L)); for(let k=0;k<n;k++) d.parts.push({k,a:Math.max(0,k*L-ov),b:Math.min(src.dur,(k+1)*L+ov),status:'todo',lines:[]}); await trSave(d); trRenderMeta(d); }
+    const n=d.parts.length;
+    for(let k=0;k<n;k++){ const p=d.parts[k]; if(p.status==='done') continue; if(run.stop) break;
+      trProgress(d,k,`Part ${k+1} of ${n}`); say(`Gemini is listening to ${trFmt(p.a)} to ${trFmt(p.b)}…`);
+      const prev=(k>0&&d.parts[k-1].status==='done')?d.parts[k-1].lines.filter(l=>l.e<=k*d.partLen+1).slice(-4):[];
+      let lines=null, lastErr=null;
+      for(let attempt=0;attempt<3&&!lines&&!run.stop;attempt++){
+        try{ if(attempt<2) lines=await trAsk(d,k,n,p.a,p.b,src,prev,say);
+             else { say('Long part: trying it in two halves…'); const mid=(p.a+p.b)/2; const h1=await trAsk(d,k,n,p.a,mid+4,src,prev,say); const h2=await trAsk(d,k,n,mid-4,p.b,src,h1.slice(-4),say); const tmp={parts:[{a:p.a,b:mid+4,status:'done',lines:h1},{a:mid-4,b:p.b,status:'done',lines:h2}],partLen:mid-p.a}; lines=trMerge(tmp); } }
+        catch(e){ lastErr=e; console.warn('transcript part',k+1,e); if(!run.stop&&attempt<2) { say(`Part ${k+1} had a problem (${e.message}). Trying again…`); await new Promise(r=>setTimeout(r,3000)); } } }
+      if(run.stop) break;
+      if(lines){ p.status='done'; p.lines=lines; p.err=''; } else { p.status='failed'; p.err=lastErr?.message||'failed'; }
+      d.lines=trMerge(d); await trSave(d); if(trCur?.id===id&&trCur===d){ const ae=document.activeElement; const editing=ae&&ae.closest&&ae.closest('#trLines'); if(!editing) trRenderLines(); else $('#trMsg').textContent+=' (new lines will show when you finish editing)'; } }
+    const failed=d.parts.filter(p=>p.status!=='done').length; trProgress(d,null);
+    if(run.stop) say('Stopped. Tap Continue to carry on from where it stopped.'); else if(failed) say(`⚠️ ${failed} part${failed>1?'s':''} could not be done. Tap Continue to retry only ${failed>1?'those parts':'that part'}.`); else { say(`✅ Done: ${d.lines.length} lines.`); toast('Transcript ready.'); }
+  }catch(err){ console.error(err); say('⚠️ '+err.message); }
+  try{ await lock?.release(); }catch(e){} TRX=null; if(trCur?.id===id){ const left=trCur.parts.some(p=>p.status!=='done'); $('#trGo').classList.toggle('hide',!left); $('#trStop').classList.add('hide'); } }
+function trProgress(d,k,label){ const n=d.parts.length, done=d.parts.filter(p=>p.status==='done').length; if(trCur?.id!==d.id) return; $('#trPartLbl').textContent=label||`${done} of ${n} parts done`; $('#trPct').textContent=Math.round(done/Math.max(1,n)*100)+'%'; $('#trBar').style.width=(done/Math.max(1,n)*100)+'%'; }
+function trRenderMeta(d){ $('#trTitle').textContent=d.guest||'Guest'; $('#trMeta').textContent=`${d.date} · ${trFmt(d.dur||0)} · ${TR_LANGS[d.main].n}${d.also.length?' + '+d.also.map(x=>TR_LANGS[x].n).join(', '):''} · ${trFiles(d).length>1?trFiles(d).length+' files: '+trFiles(d).map(f=>f.name).join(', '):(d.fileName||'')}`; }
+async function trOpenView(id,start){ const d=await trLoad(id); if(!d){ toast('Not found on this device.'); trOpenHome(); return; } trCur=d;
+  $('#trHome').classList.add('hide'); $('#trView').classList.remove('hide'); $('#trBack').classList.remove('hide'); trRenderMeta(d);
+  await trAudioSetup(d);
+  const left=!d.parts.length||d.parts.some(p=>p.status!=='done'); $('#trGo').classList.toggle('hide',!left||!!TRX); $('#trStop').classList.toggle('hide',!(TRX&&TRX.id===id));
+  $('#trProg').classList.toggle('hide',!d.parts.length&&!start); if(d.parts.length) trProgress(d,null); $('#trMsg').textContent=left&&d.parts.length?'Tap Continue to carry on. Parts already done are kept.':'';
+  trRenderLines(); if(start) trRun(id); }
+let trUrls=[], trCurFile=0;
+async function trAudioSetup(d){ trUrls.forEach(u=>u&&URL.revokeObjectURL(u)); trUrls=[]; const fs=trFiles(d); for(let i=0;i<fs.length;i++){ const b=await IDB.get('files',trKey(d.id,i)).catch(()=>null); trUrls.push(b?URL.createObjectURL(b):null); }
+  trCurFile=0; const a=$('#trAudio'); a.pause(); if(trUrls[0]) a.src=trUrls[0]; else a.removeAttribute('src'); $('#trJoin').classList.toggle('hide',fs.length<2); trNowLbl(); }
+function trNowLbl(){ const d=trCur; if(!d) return; const fs=trFiles(d); $('#trNow').classList.toggle('hide',fs.length<2); if(fs.length>1) $('#trNow').textContent=`Player: Part ${trCurFile+1} of ${fs.length} · ${fs[trCurFile].name}`; }
+function trPlayAt(t){ const d=trCur, a=$('#trAudio'); const w=trWhere(d,t); const go=()=>{ a.currentTime=Math.max(0,w.local-0.3); a.play().catch(()=>{}); };
+  if(w.i!==trCurFile&&trUrls[w.i]){ trCurFile=w.i; a.src=trUrls[w.i]; trNowLbl(); a.addEventListener('loadedmetadata',go,{once:true}); a.load(); } else go(); }
+$('#trAudio').addEventListener('ended',()=>{ const d=trCur; if(!d) return; if(trCurFile<trFiles(d).length-1&&trUrls[trCurFile+1]){ trCurFile++; const a=$('#trAudio'); a.src=trUrls[trCurFile]; trNowLbl(); a.play().catch(()=>{}); } });
+function trMarkers(d){ const fs=trFiles(d); if(fs.length<2) return []; return fs.map((f,i)=>({i,off:f.off||0,label:`----- Part ${i+1} (original file: ${f.name}) -----`})); }
+function trRenderLines(){ const d=trCur; if(!d) return; const box=$('#trLines');
+  const mk=trMarkers(d), multi=mk.length>1; let mi=0; const mkBefore=t=>{ let h=''; while(multi&&mi<mk.length&&mk[mi].off<=t+0.001){ h+=`<div class="trmk">${esc(mk[mi].label)}</div>`; mi++; } return h; };
+  box.innerHTML=d.lines.length?d.lines.map((l,i)=>`${mkBefore(l.s)}<div class="trl" data-i="${i}"><button class="trt" data-tp="${i}">${trFmt(l.s)}${multi?`<span class="tro">P${trWhere(d,l.s).i+1} ${trFmt(trWhere(d,l.s).local)}</span>`:''}</button><button class="trs sp-${l.sp}" data-ts="${i}">${l.sp}</button><div class="trx" contenteditable="true" spellcheck="false" data-tx="${i}">${esc(l.text)}</div></div>`).join(''):'<div class="hint">The transcript will appear here part by part.</div>';
+  $('#trSrt').disabled=$('#trTxt').disabled=!d.lines.length; }
+let trSaveT=0; const trSaveSoon=()=>{ clearTimeout(trSaveT); trSaveT=setTimeout(()=>trCur&&trSave(trCur),600); };
+$('#trLines').onclick=e=>{ const d=trCur; if(!d) return; const tp=e.target.closest('[data-tp]'), ts=e.target.closest('[data-ts]');
+  if(tp) trPlayAt(d.lines[+tp.dataset.tp].s);
+  if(ts){ const l=d.lines[+ts.dataset.ts]; l.sp=TR_SPK[(TR_SPK.indexOf(l.sp)+1)%TR_SPK.length]; ts.textContent=l.sp; ts.className='trs sp-'+l.sp; l.edited=true; trSaveSoon(); } };
+$('#trLines').addEventListener('input',e=>{ const x=e.target.closest('[data-tx]'); if(!x||!trCur) return; const l=trCur.lines[+x.dataset.tx]; l.text=x.innerText.replace(/\s+/g,' ').trim(); l.edited=true; trSaveSoon(); });
+$('#trAudio').addEventListener('timeupdate',()=>{ const d=trCur; if(!d||!d.lines.length) return; const t=$('#trAudio').currentTime+(trFiles(d)[trCurFile]?.off||0); let i=-1; for(let j=0;j<d.lines.length;j++){ if(d.lines[j].s<=t+0.05) i=j; else break; } const cur=$('#trLines .trl.now'); if(cur&&+cur.dataset.i===i) return; cur?.classList.remove('now'); if(i>=0) $(`#trLines .trl[data-i="${i}"]`)?.classList.add('now'); });
+$('#trLines').addEventListener('focusout',()=>{ setTimeout(()=>{ if(trCur&&!document.activeElement?.closest?.('#trLines')&&$$('#trLines .trl').length!==trCur.lines.length) trRenderLines(); },200); });
+$('#trGo').onclick=()=>{ if(trCur) trRun(trCur.id); };
+$('#trStop').onclick=()=>{ if(TRX){ TRX.stop=true; $('#trMsg').textContent='Stopping after the current part…'; } };
+function trDownload(name,text,type){ const b=new Blob(['﻿'+text],{type}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },3000); }
+function trSRT(d){ const mk=trMarkers(d), items=[...d.lines.map(l=>({s:l.s,e:Math.max(l.e,l.s+0.5),t:`${l.sp}: ${l.text}`})),...mk.map(m=>({s:m.off,e:m.off+2,t:m.label,mk:1}))].sort((x,y)=>x.s-y.s||(y.mk||0)-(x.mk||0));
+  return items.map((x,i)=>`${i+1}\n${trSrtT(x.s)} --> ${trSrtT(x.e)}\n${x.t}\n`).join('\n'); }
+function trTXT(d){ const mk=trMarkers(d), multi=mk.length>1; let mi=0, out=[]; for(const l of d.lines){ while(multi&&mi<mk.length&&mk[mi].off<=l.s+0.001){ out.push(mk[mi].label); mi++; } const w=trWhere(d,l.s); out.push(`[${trFmt(l.s)}]${multi?` (Part ${w.i+1} ${trFmt(w.local)})`:''} ${l.sp}: ${l.text}`); } while(multi&&mi<mk.length){ out.push(mk[mi].label); mi++; } return out.join('\n')+'\n'; }
+async function trJoinAudio(d){ const btn=$('#trJoin'); btn.disabled=true; const msg=$('#trMsg'), old=msg.textContent; const SR=44100;
+  try{ const src=await trJoined(d,m=>msg.textContent=m); let useWasm=!(await MB.canEncodeAudio('aac',{numberOfChannels:1,sampleRate:SR}).catch(()=>false)); if(!useWasm&&!(await encTest('aac',SR))) useWasm=true; if(useWasm) await useWasmAac();
+    const target=new MB.BufferTarget(); const out=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:'in-memory'}),target}); const as=new MB.AudioSampleSource({codec:'aac',bitrate:64000}); out.addAudioTrack(as); await out.start();
+    for(let t=0;t<src.dur;t+=60){ const b=Math.min(src.dur,t+60); const p=await src.range(t,b,SR); const smp=new MB.AudioSample({data:p,format:'f32',numberOfChannels:1,sampleRate:SR,timestamp:t}); await as.add(smp); smp.close(); msg.textContent=`Joining the audio… ${Math.round(b/src.dur*100)}%`; }
+    as.close(); await out.finalize(); const blob=new Blob([target.buffer],{type:'audio/mp4'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=trFileBase(d)+'_joined.m4a'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },5000); msg.textContent=old||'Joined audio downloaded.';
+  }catch(err){ console.error(err); msg.textContent='⚠️ Could not join the audio: '+err.message; } btn.disabled=false; }
+$('#trJoin').onclick=()=>{ if(trCur) trJoinAudio(trCur); };
+$('#trSrt').onclick=()=>{ if(trCur) trDownload(trFileBase(trCur)+'.srt',trSRT(trCur),'application/x-subrip;charset=utf-8'); };
+$('#trTxt').onclick=()=>{ if(trCur) trDownload(trFileBase(trCur)+'.txt',trTXT(trCur),'text/plain;charset=utf-8'); };
+$('#trDel').onclick=async()=>{ const d=trCur; if(!d) return; if(!confirm(`Delete the recording and transcript for ${d.guest} from this device? This cannot be undone. Download the .srt or .txt first if you need them.`)) return; if(TRX&&TRX.id===d.id) TRX.stop=true; await trDeleteAll(d.id); toast('Deleted from this device.'); trOpenHome(); };
 
 /* ================= find best clips in a long video ================= */
 let longType='sermon', longN=4, longCtx=null;
