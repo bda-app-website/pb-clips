@@ -622,7 +622,7 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
           <div class="row" style="flex-wrap:wrap;gap:12px"><span class="lb">Also spoken</span><span id="trAlso"></span></div>
           <div class="row"><button class="btn full" id="trPick">Choose the recording (one or more files)</button><input type="file" id="trFile" multiple accept="audio/*,video/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.mp4,.aac,.amr,.webm" hidden></div>
           <div id="trOrder" class="hide"><div class="hint" style="margin:4px 0 6px"><b>One interview in several files:</b> drag ☰ (or use ↑ ↓) to put them in order. They will be joined and transcribed as one recording.</div><div id="trOrderList"></div><div class="row" style="gap:8px"><button class="btn grow" id="trOrderGo">Start transcribing</button><button class="ib" id="trOrderCancel">Cancel</button></div></div>
-          <div class="hint">mp3, m4a, wav, mp4 and WhatsApp voice notes (.opus / .ogg) all work, of any length. The recording is cut into 10 minute parts for Gemini; a 1 hour interview takes about 6 to 15 minutes. Keep PB Studio open while it works. If it stops, open the transcript again and tap Continue.</div>
+          <div class="hint">mp3, m4a, wav, mp4 and WhatsApp voice notes (.opus / .ogg) all work, of any length. The recording is cut into 5 minute parts for Gemini; a 1 hour interview takes about 10 to 20 minutes. Keep PB Studio open while it works. If it stops, open the transcript again and tap Continue.</div>
           <div class="hint">🔒 The recording and transcript are kept only on this device, never in the team library, the admin dashboard or our server. Each part is sent to Gemini inside the request itself, not to Gemini's file storage. Download your files, then tap <b>Delete this transcript</b>.</div>
         </div>
       </div>
@@ -631,7 +631,7 @@ dialog .dbody{overflow:auto;max-height:calc(90dvh - 56px)}
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b id="trTitle" style="font-size:16px"></b><span id="trMeta" style="font-size:12px;color:var(--mut)"></span></div>
         <div id="trProg" class="hide" style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600"><span id="trPartLbl"></span><span id="trPct"></span></div><div class="prog" style="margin-top:6px"><div id="trBar"></div></div><div class="hint" id="trMsg" style="margin:6px 0 0"></div></div>
         <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px">
-          <button class="btn hide" id="trGo">▶ Continue transcribing</button><button class="ib hide" id="trStop">Stop</button>
+          <button class="btn hide" id="trGo">▶ Continue transcribing</button><button class="ib hide" id="trRedo">↺ Start over</button><button class="ib hide" id="trStop">Stop</button>
           <button class="ib" id="trSrt">⬇ .srt</button><button class="ib" id="trTxt">⬇ .txt</button><button class="ib hide" id="trJoin">⬇ Joined audio</button><span class="sp" style="flex:1"></span><button class="ib" id="trDel" style="color:var(--red)">🗑 Delete this transcript</button>
         </div>
         <div id="trNow" class="hint hide" style="margin:8px 0 0"></div><audio id="trAudio" controls preload="metadata" style="width:100%;margin:8px 0"></audio>
@@ -2029,10 +2029,34 @@ $('#trOrderCancel').onclick=()=>{ trPending=[]; $('#trOrder').classList.add('hid
 $('#trOrderGo').onclick=async()=>{ const fs=trPending.map(p=>p.f); if(!fs.length) return; $('#trOrderCancel').click(); await trStart(fs); };
 async function trStart(fs){ if(!$('#trGuest').value.trim()){ toast('Type the guest name first.'); return; } const main=$('#trMain button.on').dataset.v; const id='t'+uid();
   try{ toast('Saving the recording on this device…'); for(let i=0;i<fs.length;i++) await IDB.put('files',fs[i],trKey(id,i)); }catch(err){ for(let i=0;i<fs.length;i++) await IDB.del('files',trKey(id,i)).catch(()=>{}); toast('Not enough space on this device for this recording.',6000); return; }
-  const d={id,guest:$('#trGuest').value.trim(),date:$('#trDate').value||trTodayISO(),main,also:[...trAlsoSel].filter(k=>k!==main),fileName:fs[0].name,fileType:fs[0].type,files:fs.map(f=>({name:f.name,type:f.type,size:f.size,dur:0,off:0})),dur:0,partLen:600,overlap:8,parts:[],lines:[],created:Date.now()};
+  const d={id,guest:$('#trGuest').value.trim(),date:$('#trDate').value||trTodayISO(),main,also:[...trAlsoSel].filter(k=>k!==main),fileName:fs[0].name,fileType:fs[0].type,files:fs.map(f=>({name:f.name,type:f.type,size:f.size,dur:0,off:0})),dur:0,partLen:300,overlap:15,parts:[],lines:[],created:Date.now()};
   await trSave(d); $('#trGuest').value=''; await trOpenView(id,true); }
 /* ---- reading any recording ---- */
-async function trSource(blob,say){ try{ const info=await audioInfo(blob); const dur=await info.input.computeDuration(); if(!(dur>0)) throw new Error('no duration'); return {dur,range:(a,b,SR=16000)=>decodeRange({info},a,b,SR)}; }
+function opusDur(p){ if(!p||!p.length) return 0; const toc=p[0], c=toc>>3; const fs=c<12?[10,20,40,60][c&3]:c<16?[10,20][c&1]:[2.5,5,10,20][c&3]; const k=toc&3, n=k===0?1:k===3?(p.length>1?(p[1]&0x3f)||1:1):2; return n*fs/1000; }
+async function oggOpusSource(blob){ if(blob.size>400e6) return null; const head4=new Uint8Array(await blob.slice(0,4).arrayBuffer()); if(String.fromCharCode(...head4)!=='OggS') return null;
+  const buf=new Uint8Array(await blob.arrayBuffer()); const isStr=(p,str)=>p.length>=str.length&&[...str].every((ch,i)=>p[i]===ch.charCodeAt(0));
+  let pos=0, serial=null, cur=[], head=null; const pk=[];
+  const find=from=>{ for(let i=from;i+3<buf.length;i++) if(buf[i]===0x4f&&buf[i+1]===0x67&&buf[i+2]===0x67&&buf[i+3]===0x53) return i; return -1; };
+  while(pos+27<=buf.length){ if(!(buf[pos]===0x4f&&buf[pos+1]===0x67&&buf[pos+2]===0x67&&buf[pos+3]===0x53)){ const nx=find(pos+1); if(nx<0) break; pos=nx; cur=[]; continue; }
+    const nseg=buf[pos+26], segAt=pos+27; if(segAt+nseg>buf.length) break; let dp=segAt+nseg; const ser=(buf[pos+14]|(buf[pos+15]<<8)|(buf[pos+16]<<16)|(buf[pos+17]<<24))>>>0; if(serial===null) serial=ser; const mine=ser===serial;
+    for(let i=0;i<nseg;i++){ const L=buf[segAt+i]; if(dp+L>buf.length) break; if(mine) cur.push(buf.subarray(dp,dp+L)); dp+=L;
+      if(L<255&&mine){ let n=0; for(const c of cur) n+=c.length; const p=new Uint8Array(n); let o=0; for(const c of cur){ p.set(c,o); o+=c.length; } cur=[];
+        if(!head){ if(isStr(p,'OpusHead')) head=p.slice(); else return null; } else if(!isStr(p,'OpusTags')&&p.length) pk.push(p); } }
+    pos=dp; }
+  if(!head||!pk.length) return null; const ch=head[9]||1, pre=(head[10]|(head[11]<<8))/48000; let t=-pre; const idx=pk.map(p=>{ const d=opusDur(p); const o={p,t,d}; t+=d; return o; }); const dur=Math.max(0,t);
+  const info={codec:'opus',mux:true,cfg:{codec:'opus',sampleRate:48000,numberOfChannels:ch,description:head}};
+  const range=async(a,b,SR=16000)=>{ const out=new Float32Array(Math.max(1,Math.round((b-a)*SR))); let i=0; while(i<idx.length&&idx[i].t+idx[i].d<a-0.5) i++;
+    while(i<idx.length&&idx[i].t<b){ const grp=[]; while(i<idx.length&&idx[i].t<b&&grp.length<3000){ const x=idx[i]; grp.push(new MB.EncodedPacket(x.p,'key',Math.max(0,x.t),x.d)); i++; }
+      const r=await decodeGroup(grp,info,SR); const at=Math.round((r.t0-a)*SR); for(let j=0;j<r.pcm.length;j++){ const k=at+j; if(k>=0&&k<out.length) out[k]=r.pcm[j]; } }
+    return out; };
+  return {dur,range,ogg:true}; }
+function trMediaDur(blob){ return new Promise(res=>{ const u=URL.createObjectURL(blob), a=new Audio(); let done=false; const fin=v=>{ if(done) return; done=true; URL.revokeObjectURL(u); res(v); };
+  a.preload='metadata'; a.onloadedmetadata=()=>{ if(isFinite(a.duration)&&a.duration>0) fin(a.duration); else { a.ondurationchange=()=>{ if(isFinite(a.duration)&&a.duration>0) fin(a.duration); }; a.currentTime=1e9; setTimeout(()=>fin(0),6000); } }; a.onerror=()=>fin(0); setTimeout(()=>fin(0),12000); a.src=u; }); }
+async function trSource(blob,say){ const el=await trMediaDur(blob).catch(()=>0); const src=await trSource0(blob,say);
+  if(!(src.dur>1)&&el>1) src.dur=el; else if(!src.ogg&&el>1&&Math.abs(el-src.dur)/el>0.03) src.dur=Math.max(src.dur,el);
+  if(!(src.dur>1)) throw new Error('PB Studio could not read the length of this file. Please save it again as mp3 or m4a and try again.'); src.elDur=el; return src; }
+async function trSource0(blob,say){ try{ const og=await oggOpusSource(blob); if(og&&og.dur>1) return og; }catch(e){ console.warn('ogg reader',e); }
+  try{ const info=await audioInfo(blob); const dur=await info.input.computeDuration(); if(!(dur>0)) throw new Error('no duration'); return {dur,range:(a,b,SR=16000)=>decodeRange({info},a,b,SR)}; }
   catch(e){ console.warn('transcript: reader fallback',e&&e.message); if(blob.size>300e6) throw new Error('PB Studio cannot read this file type. Please convert it to mp3 or m4a first.');
     say('Reading the whole recording…'); const buf=await blob.arrayBuffer(); let ab; try{ ab=await new OfflineAudioContext(1,16000,16000).decodeAudioData(buf); }catch(e2){ throw new Error('PB Studio cannot read this file. Please save it as mp3, m4a or mp4 and try again.'); }
     const pcm=await resampleTo(monoOf(ab),ab.sampleRate,16000); return {dur:pcm.length/16000,range:async(a,b,SR=16000)=>{ const p=pcm.slice(Math.floor(a*16000),Math.ceil(b*16000)); return SR===16000?p:resampleTo(p,16000,SR); }}; } }
@@ -2050,7 +2074,7 @@ This audio part begins at ${trFmt(a)} of the full recording and is ${Math.round(
 ${(()=>{ const js=trFiles(d).slice(1).filter(f=>f.off>a&&f.off<b); return js.length?`This interview was recorded in several files that have been joined. At ${js.map(f=>Math.round(f.off-a)+' seconds').join(' and ')} into this audio, the next file begins, so a sudden change in sound there is normal.\n`:''; })()}Languages: mostly ${L[d.main].n}${d.also.length?', with some '+d.also.map(x=>L[x].n).join(', '):''}. People often switch language in the middle of a sentence.
 RULES:
 1. Transcribe every word that is spoken, from the first second to the last. Never summarise, skip, shorten or merge what was said.
-2. Write each language in its own script: ${langs.filter(x=>x!=='en').map(x=>L[x].n+' in '+L[x].sc).join(', ')}${langs.includes('en')||true?', and English words in English letters exactly as spoken (for example: church, Jesus, college, testimony, sir)':''}.
+2. Write each language in its own script: ${langs.filter(x=>x!=='en').map(x=>L[x].n+' in '+L[x].sc).join(', ')}. Every English word must be written in English (Latin) letters, never in Devanagari, Telugu or Kannada letters, even inside a Hindi sentence. For example write "मैं Bajaj Finance में जाता था, फिर continue attend करता था", "Zoom meeting में lockdown के time पर", "don't worry, ICU से discharge किया"; not "बजाज फाइनेंस", "कंटिन्यू", "ज़ूम मीटिंग" or "डोंट वरी".
 3. Do NOT translate anything. Write what is said in the language it is said in.
 4. Keep the speaker's own words, including repetitions, filler words and mixed Hindi/English. Only fix obvious spelling mistakes.
 5. If a word or line cannot be heard clearly, write [unclear] in its place. Never guess.
@@ -2060,31 +2084,36 @@ RULES:
 9. If a Bible verse is quoted, write exactly the words the speaker says.${prev&&prev.length?`
 For keeping the speakers consistent only, the previous part ended with these lines (do not repeat them unless they are spoken again in this audio):
 ${prev.map(l=>`${l.sp}: ${l.text}`).join('\n')}`:''}
-Return a JSON array of {start, end, speaker, text}, with start and end in seconds from the start of this audio part, accurate to about half a second, in time order.`; }
-async function trAsk(d,k,n,a,b,src,prev,say){ const pcm=await src.range(a,b); if(!pcm||pcm.length<1600) return [];
-  const au=await trEncode(pcm);
+Return a JSON array of {start, end, speaker, text}, with start and end in seconds from the start of this audio part, accurate to about half a second, in time order. Every time must be between 0 and ${Math.round(b-a)}; the last words of this audio are at about ${Math.round(b-a)} seconds.`; }
+async function trAsk(d,k,n,a,b,src,prev,say){ say(`Reading the sound of ${trFmt(a)} to ${trFmt(b)}…`); const pcm=await src.range(a,b); if(!pcm||pcm.length<1600) return [];
+  { let sq=0; for(let i=0;i<pcm.length;i+=7) sq+=pcm[i]*pcm[i]; if(Math.sqrt(sq/(pcm.length/7))<0.0005) throw new Error(`no sound found from ${trFmt(a)} to ${trFmt(b)}. Check that the file plays to the end`); }
+  say('Preparing it for Gemini…'); const au=await trEncode(pcm); const t0=Date.now(); let note=''; const tick=()=>say(`Gemini is listening to ${trFmt(a)} to ${trFmt(b)}… ${trFmt((Date.now()-t0)/1000)} (usually under 2 minutes)${note?' · '+note:''}`); tick(); const iv=setInterval(tick,1000);
   const body={contents:[{role:'user',parts:[{text:trPrompt(d,k,n,a,b,prev)},{inline_data:{mime_type:au.mime,data:au.data}}]}],generationConfig:{temperature:0.1,maxOutputTokens:65536,responseMimeType:'application/json',responseSchema:{type:'ARRAY',items:{type:'OBJECT',properties:{start:{type:'NUMBER'},end:{type:'NUMBER'},speaker:{type:'STRING',enum:TR_SPK},text:{type:'STRING'}},required:['start','end','speaker','text']}}}};
-  const raw=await gemini(body,{timeout:330000,onStatus:say}); let arr; try{ arr=parseJSON(raw); }catch(e){ const err=new Error('Gemini\'s answer was cut off'); err.cut=true; throw err; }
-  const W=b-a; return (Array.isArray(arr)?arr:[]).filter(x=>x&&typeof x.text==='string'&&x.text.trim()).map(x=>{ let s=clamp(+x.start||0,0,W), e=clamp(+x.end||s+2,0,W+1); if(e<s) e=s+1; return {s:a+s,e:a+e,sp:TR_SPK.includes(x.speaker)?x.speaker:'Other',text:x.text.trim().replace(/\s+/g,' ')}; }); }
+  let raw; try{ raw=await gemini(body,{timeout:240000,onStatus:m=>{ note=m; tick(); }}); } finally{ clearInterval(iv); } let arr; try{ arr=parseJSON(raw); }catch(e){ const err=new Error('Gemini\'s answer was cut off'); err.cut=true; throw err; }
+  const W=b-a; const items=(Array.isArray(arr)?arr:[]).filter(x=>x&&typeof x.text==='string'&&x.text.trim());
+  let mx=0; for(const x of items) mx=Math.max(mx,+x.end||0,+x.start||0); const f=mx>W+1.5?W/mx:1; if(f<1) console.warn(`transcript part ${k+1}: Gemini times ran ${Math.round((1/f-1)*100)}% long; stretched back to fit`);
+  return items.map(x=>{ let s=clamp((+x.start||0)*f,0,W), e=clamp((+x.end||((+x.start||0)+2))*f,0,W); if(e<s) e=Math.min(W,s+1); return {s:a+s,e:a+e,sp:TR_SPK.includes(x.speaker)?x.speaker:'Other',text:x.text.trim().replace(/\s+/g,' ')}; }); }
 function trNorm(t){ return (t||'').toLowerCase().replace(/\[[^\]]*\]/g,'').replace(/[\s.,!?।॥"'“”‘’…:;\-–()]+/g,''); }
 function trSim(a,b){ a=trNorm(a); b=trNorm(b); if(!a||!b) return 0; if(a.includes(b)||b.includes(a)) return Math.min(a.length,b.length)/Math.max(a.length,b.length)>0.35?0.9:0.5; const bg=s=>{ const m=new Map(); for(let i=0;i<s.length-1;i++){ const g=s.slice(i,i+2); m.set(g,(m.get(g)||0)+1); } return m; }; const A=bg(a), B=bg(b); let inter=0; for(const [g,c] of A) inter+=Math.min(c,B.get(g)||0); return 2*inter/Math.max(1,(a.length-1)+(b.length-1)); }
-function trMerge(d){ const n=d.parts.length, cands=[];
-  d.parts.forEach((p,k)=>{ if(p.status!=='done') return; for(const l of p.lines) cands.push({ref:l,s:l.s,e:l.e,text:l.text,part:k,tS:k>0&&l.s<=p.a+0.8,tE:k<n-1&&l.e>=p.b-0.8,own:(l.s+l.e)/2>=k*d.partLen&&(l.s+l.e)/2<(k+1)*d.partLen}); });
-  cands.sort((x,y)=>x.s-y.s); const kept=[];
-  for(const c of cands){ let clash=-1;
-    for(let i=kept.length-1;i>=0&&i>=kept.length-8;i--){ const q=kept[i]; if(q.part===c.part) continue; const ov=Math.min(q.e,c.e)-Math.max(q.s,c.s), short=Math.max(0.5,Math.min(q.e-q.s,c.e-c.s)); const sim=trSim(q.text,c.text);
-      if((ov>0.45*short&&sim>0.3)||(Math.abs(q.s-c.s)<12&&sim>0.55)){ clash=i; break; } }
-    if(clash<0){ kept.push(c); continue; } const q=kept[clash]; const score=x=>(x.tS||x.tE?0:4)+(x.own?2:0)+Math.min(1,trNorm(x.text).length/200); if(score(c)>score(q)) kept[clash]=c; }
-  kept.sort((x,y)=>x.s-y.s); return kept.map(c=>c.ref); }
+function trMerge(d){ const n=d.parts.length; let out=[], prev=null;
+  for(let k=0;k<n;k++){ const p=d.parts[k]; if(!p||p.status!=='done'){ prev=null; continue; } let L=[...p.lines].sort((x,y)=>x.s-y.s);
+    if(prev&&out.length){ const B=(prev.b+p.a)/2, ov=Math.max(2,(prev.b-p.a)/2), from=out.findIndex(x=>x._k===prev._k&&x.s>=B-ov-45);
+      let best=null; if(from>=0) for(let i=from;i<out.length;i++){ const A=out[i]; if(trNorm(A.text).length<6) continue;
+        for(let j=0;j<L.length&&L[j].s<=B+ov+45;j++){ if(trNorm(L[j].text).length<6||Math.abs(L[j].s-A.s)>25) continue; const sm=trSim(A.text,L[j].text); if(sm<0.6) continue; const sc=sm-0.002*Math.abs(A.s-B); if(!best||sc>best.sc) best={i,j,sc}; } }
+      if(best){ const A=out[best.i], keepNext=A.e>=prev.b-0.8; out=out.slice(0,keepNext?best.i:best.i+1); L=L.slice(keepNext?best.j:best.j+1); }
+      else { out=out.filter(x=>x._k!==prev._k||(x.s+x.e)/2<B); L=L.filter(x=>(x.s+x.e)/2>=B); }
+      L=L.filter(c=>!out.slice(-12).some(q=>Math.abs(q.s-c.s)<20&&trNorm(c.text).length>=6&&trSim(q.text,c.text)>0.75)); }
+    for(const l of L){ Object.defineProperty(l,'_k',{value:k,enumerable:false,configurable:true,writable:true}); out.push(l); } prev={...p,_k:k}; }
+  return out; }
 async function trRun(id){ if(TRX) return; const d=await trLoad(id), blob=await IDB.get('files',trKey(id,0)); if(!d||!blob){ toast('This recording is no longer on this device.'); return; }
   const run=TRX={id,stop:false,d}; let lock=null; try{ lock=await navigator.wakeLock?.request('screen'); }catch(e){}
   const say=m=>{ if(trCur?.id===id) $('#trMsg').textContent=m; };
-  $('#trProg').classList.remove('hide'); $('#trGo').classList.add('hide'); $('#trStop').classList.remove('hide');
+  $('#trProg').classList.remove('hide'); $('#trGo').classList.add('hide'); $('#trRedo').classList.add('hide'); $('#trStop').classList.remove('hide');
   try{ say('Opening the recording…'); const src=await trJoined(d,say);
     if(!d.parts.length){ d.dur=src.dur; const L=d.partLen, ov=d.overlap, n=Math.max(1,Math.ceil((src.dur-1)/L)); for(let k=0;k<n;k++) d.parts.push({k,a:Math.max(0,k*L-ov),b:Math.min(src.dur,(k+1)*L+ov),status:'todo',lines:[]}); await trSave(d); trRenderMeta(d); }
     const n=d.parts.length;
     for(let k=0;k<n;k++){ const p=d.parts[k]; if(p.status==='done') continue; if(run.stop) break;
-      trProgress(d,k,`Part ${k+1} of ${n}`); say(`Gemini is listening to ${trFmt(p.a)} to ${trFmt(p.b)}…`);
+      trProgress(d,k,`Part ${k+1} of ${n}`);
       const prev=(k>0&&d.parts[k-1].status==='done')?d.parts[k-1].lines.filter(l=>l.e<=k*d.partLen+1).slice(-4):[];
       let lines=null, lastErr=null;
       for(let attempt=0;attempt<3&&!lines&&!run.stop;attempt++){
@@ -2097,13 +2126,13 @@ async function trRun(id){ if(TRX) return; const d=await trLoad(id), blob=await I
     const failed=d.parts.filter(p=>p.status!=='done').length; trProgress(d,null);
     if(run.stop) say('Stopped. Tap Continue to carry on from where it stopped.'); else if(failed) say(`⚠️ ${failed} part${failed>1?'s':''} could not be done. Tap Continue to retry only ${failed>1?'those parts':'that part'}.`); else { say(`✅ Done: ${d.lines.length} lines.`); toast('Transcript ready.'); }
   }catch(err){ console.error(err); say('⚠️ '+err.message); }
-  try{ await lock?.release(); }catch(e){} TRX=null; if(trCur?.id===id){ const left=trCur.parts.some(p=>p.status!=='done'); $('#trGo').classList.toggle('hide',!left); $('#trStop').classList.add('hide'); } }
+  try{ await lock?.release(); }catch(e){} TRX=null; if(trCur?.id===id){ const left=trCur.parts.some(p=>p.status!=='done'); $('#trGo').classList.toggle('hide',!left); $('#trStop').classList.add('hide'); $('#trRedo').classList.remove('hide'); } }
 function trProgress(d,k,label){ const n=d.parts.length, done=d.parts.filter(p=>p.status==='done').length; if(trCur?.id!==d.id) return; $('#trPartLbl').textContent=label||`${done} of ${n} parts done`; $('#trPct').textContent=Math.round(done/Math.max(1,n)*100)+'%'; $('#trBar').style.width=(done/Math.max(1,n)*100)+'%'; }
-function trRenderMeta(d){ $('#trTitle').textContent=d.guest||'Guest'; $('#trMeta').textContent=`${d.date} · ${trFmt(d.dur||0)} · ${TR_LANGS[d.main].n}${d.also.length?' + '+d.also.map(x=>TR_LANGS[x].n).join(', '):''} · ${trFiles(d).length>1?trFiles(d).length+' files: '+trFiles(d).map(f=>f.name).join(', '):(d.fileName||'')}`; }
+function trRenderMeta(d){ $('#trTitle').textContent=d.guest||'Guest'; $('#trMeta').textContent=`${d.date} · ${trFmt(d.dur||0)} · ${TR_LANGS[d.main].n}${d.also.length?' + '+d.also.map(x=>TR_LANGS[x].n).join(', '):''} · ${trFiles(d).length>1?trFiles(d).length+' files: '+trFiles(d).map(f=>f.name+(f.dur?' ('+trFmt(f.dur)+')':'')).join(', '):(d.fileName||'')}`; }
 async function trOpenView(id,start){ const d=await trLoad(id); if(!d){ toast('Not found on this device.'); trOpenHome(); return; } trCur=d;
   $('#trHome').classList.add('hide'); $('#trView').classList.remove('hide'); $('#trBack').classList.remove('hide'); trRenderMeta(d);
   await trAudioSetup(d);
-  const left=!d.parts.length||d.parts.some(p=>p.status!=='done'); $('#trGo').classList.toggle('hide',!left||!!TRX); $('#trStop').classList.toggle('hide',!(TRX&&TRX.id===id));
+  const left=!d.parts.length||d.parts.some(p=>p.status!=='done'); $('#trGo').classList.toggle('hide',!left||!!TRX); $('#trRedo').classList.toggle('hide',!!TRX||!d.parts.length); $('#trStop').classList.toggle('hide',!(TRX&&TRX.id===id));
   $('#trProg').classList.toggle('hide',!d.parts.length&&!start); if(d.parts.length) trProgress(d,null); $('#trMsg').textContent=left&&d.parts.length?'Tap Continue to carry on. Parts already done are kept.':'';
   trRenderLines(); if(start) trRun(id); }
 let trUrls=[], trCurFile=0;
@@ -2126,6 +2155,7 @@ $('#trLines').addEventListener('input',e=>{ const x=e.target.closest('[data-tx]'
 $('#trAudio').addEventListener('timeupdate',()=>{ const d=trCur; if(!d||!d.lines.length) return; const t=$('#trAudio').currentTime+(trFiles(d)[trCurFile]?.off||0); let i=-1; for(let j=0;j<d.lines.length;j++){ if(d.lines[j].s<=t+0.05) i=j; else break; } const cur=$('#trLines .trl.now'); if(cur&&+cur.dataset.i===i) return; cur?.classList.remove('now'); if(i>=0) $(`#trLines .trl[data-i="${i}"]`)?.classList.add('now'); });
 $('#trLines').addEventListener('focusout',()=>{ setTimeout(()=>{ if(trCur&&!document.activeElement?.closest?.('#trLines')&&$$('#trLines .trl').length!==trCur.lines.length) trRenderLines(); },200); });
 $('#trGo').onclick=()=>{ if(trCur) trRun(trCur.id); };
+$('#trRedo').onclick=async()=>{ const d=trCur; if(!d||TRX) return; if(!confirm('Start this transcript again from the beginning? Lines and corrections so far will be cleared. The recording stays.')) return; d.parts=[]; d.lines=[]; d.partLen=300; d.overlap=15; (d.files||[]).forEach(f=>{ f.dur=0; f.off=0; }); await trSave(d); trRenderLines(); trRun(d.id); };
 $('#trStop').onclick=()=>{ if(TRX){ TRX.stop=true; $('#trMsg').textContent='Stopping after the current part…'; } };
 function trDownload(name,text,type){ const b=new Blob(['﻿'+text],{type}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },3000); }
 function trSRT(d){ const mk=trMarkers(d), items=[...d.lines.map(l=>({s:l.s,e:Math.max(l.e,l.s+0.5),t:`${l.sp}: ${l.text}`})),...mk.map(m=>({s:m.off,e:m.off+2,t:m.label,mk:1}))].sort((x,y)=>x.s-y.s||(y.mk||0)-(x.mk||0));
